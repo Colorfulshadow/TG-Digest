@@ -18,3 +18,6 @@
   `Qwen/Qwen3.6-35B-A3B`, so text map/reduce models can remain optimized for cost and summarization.
 - Telegram bot delivery uses Bot API HTML formatting and block-based chunking. The bot message is a
   readable preview, while the web report remains the complete archive.
+- Image-derived report items carry structured media attachments. Web/HTML/Markdown reports render
+  those images inline, and Telegram bot delivery sends matched local images as photo messages while
+  retaining source links for provenance.

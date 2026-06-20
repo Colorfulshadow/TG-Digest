@@ -55,6 +55,7 @@ class PromptRegistry:
             "Default to concise Simplified Chinese for the title, section labels, and all summaries. "
             "Prioritize items marked mentions_me=true and apply the user's preference memory. "
             "Keep direct-to-user items marked mentions_me=true out of top_items; they will be placed in a separate 与我相关 section. "
+            "Preserve links, message_ids, and media fields from group bullets whenever an item is image-derived. "
             "Do not suppress urgent, medical, safety, deadline, or direct-to-user items solely because of dislikes. "
             "Return valid JSON only with keys: title, top_items, sections. "
             "top_items is an array of important items. sections is an object keyed by category."

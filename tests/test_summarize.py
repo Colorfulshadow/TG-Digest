@@ -188,9 +188,13 @@ async def test_summarizer_uses_vision_model_for_image_analysis(tmp_path):
     )
 
     summaries = await summarizer.map([group], {1: [message]})
+    report = await summarizer.reduce(summaries)
 
     assert summaries[0].usage.cost_usd == 0.015
-    assert [call["stage"] for call in llm.calls] == ["media", "map"]
+    assert summaries[0].bullets[0].media[0].path == str(image_path)
+    assert summaries[0].bullets[0].media[0].url == "/media/photo.jpg"
+    assert report.top_items[0].media[0].path == str(image_path)
+    assert [call["stage"] for call in llm.calls] == ["media", "map", "reduce"]
     assert llm.calls[0]["model"] == "Qwen/Qwen3.6-35B-A3B"
     assert llm.calls[1]["model"] == "map-model"
 

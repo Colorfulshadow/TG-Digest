@@ -40,6 +40,10 @@ def _item_lines(item: ReportItem, *, prefix: str) -> list[str]:
     lines = [f"{prefix}**{item.title}**{mention}"]
     if item.summary:
         lines.append(f"   {item.summary}")
+    for media in item.media:
+        src = media.url or media.path
+        if media.kind == "image" and src:
+            lines.append(f"   ![{item.title}]({src})")
     if item.links:
         links = " ".join(f"[source]({link})" for link in item.links)
         lines.append(f"   {links}")

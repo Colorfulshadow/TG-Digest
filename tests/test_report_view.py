@@ -54,3 +54,19 @@ def test_report_feedback_endpoint_updates_preference_memory(tmp_path):
 
     assert response.status_code == 200
     assert "Useful item" in repo.preference_prompt()
+
+
+def test_media_route_serves_report_images(tmp_path):
+    media_dir = tmp_path / "media"
+    media_dir.mkdir()
+    (media_dir / "photo.jpg").write_bytes(b"image-bytes")
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'media-route.sqlite3'}"))
+    config = config.model_copy(
+        update={"media": config.media.model_copy(update={"media_dir": str(media_dir)})}
+    )
+    client = TestClient(create_app(app_config=config))
+
+    response = client.get("/media/photo.jpg")
+
+    assert response.status_code == 200
+    assert response.content == b"image-bytes"

@@ -7,7 +7,7 @@ import pytest
 
 import src.deliver.telegram_deliverer as telegram_deliverer
 from src.config.settings import SecretSettings
-from src.core.models import Category, DailyReport, ReportItem
+from src.core.models import Category, DailyReport, MediaAttachment, ReportItem
 from src.deliver.bark_deliverer import BarkDeliverer
 from src.deliver.telegram_deliverer import TelegramDeliverer
 from src.deliver.web_deliverer import WebDeliverer
@@ -32,6 +32,33 @@ def sample_report() -> DailyReport:
     )
 
 
+def sample_media_report(tmp_path) -> DailyReport:
+    image_path = tmp_path / "image.jpg"
+    image_path.write_bytes(b"fake-image")
+    item = ReportItem(
+        title="Image item",
+        summary="A visual update",
+        importance=1,
+        category=Category.MEDICAL,
+        links=["https://t.me/c/1/2"],
+        media=[
+            MediaAttachment(
+                kind="image",
+                path=str(image_path),
+                url="/media/image.jpg",
+                source_link="https://t.me/c/1/2",
+                message_id=2,
+            )
+        ],
+    )
+    return DailyReport(
+        report_date=date(2026, 6, 20),
+        title="Daily",
+        top_items=[item],
+        sections={"medical": [item]},
+    )
+
+
 def test_renderers_produce_expected_formats():
     report = sample_report()
 
@@ -44,6 +71,18 @@ def test_renderers_produce_expected_formats():
     assert "原文" in html
     assert "喜欢" in html
     assert '"title": "Daily"' in json_text
+
+
+def test_renderers_include_inline_images(tmp_path):
+    report = sample_media_report(tmp_path)
+
+    markdown = MarkdownReportRenderer().render(report)
+    html = HtmlReportRenderer().render(report)
+    json_text = JsonReportRenderer().render(report)
+
+    assert "![Image item](/media/image.jpg)" in markdown
+    assert '<img src="/media/image.jpg"' in html
+    assert '"media"' in json_text
 
 
 @pytest.mark.asyncio
@@ -60,9 +99,13 @@ async def test_web_deliverer_writes_report_files(tmp_path):
 class FakeBot:
     def __init__(self) -> None:
         self.sent: list[dict] = []
+        self.photos: list[dict] = []
 
     async def send_message(self, **kwargs):
         self.sent.append(kwargs)
+
+    async def send_photo(self, **kwargs):
+        self.photos.append(kwargs)
 
 
 @pytest.mark.asyncio
@@ -110,6 +153,22 @@ async def test_telegram_deliverer_chunks_long_reports(monkeypatch):
     assert len(bot.sent) > 1
     assert all(len(call["text"]) <= 4096 for call in bot.sent)
     assert all(call["parse_mode"] == "HTML" for call in bot.sent)
+
+
+@pytest.mark.asyncio
+async def test_telegram_deliverer_sends_report_images(monkeypatch, tmp_path):
+    monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TG_TARGET_CHAT_ID", "test-chat")
+    secrets = SecretSettings()
+    bot = FakeBot()
+
+    await TelegramDeliverer(secrets, bot=bot).deliver(sample_media_report(tmp_path))
+
+    assert bot.sent
+    assert len(bot.photos) == 1
+    assert bot.photos[0]["chat_id"] == "test-chat"
+    assert bot.photos[0]["caption"].startswith("<b>Image item</b>")
+    assert bot.photos[0]["parse_mode"] == "HTML"
 
 
 @pytest.mark.asyncio

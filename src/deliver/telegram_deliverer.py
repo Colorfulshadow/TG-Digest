@@ -3,6 +3,7 @@ from __future__ import annotations
 from html import escape
 from typing import Any
 
+from anyio import Path as AsyncPath
 from telegram import Bot
 from telegram.request import HTTPXRequest
 
@@ -54,6 +55,23 @@ class TelegramDeliverer:
                 parse_mode="HTML",
                 disable_web_page_preview=True,
             )
+        for item, media in _report_media(report):
+            caption = _photo_caption(item)
+            if media.path and await AsyncPath(media.path).exists():
+                photo = await AsyncPath(media.path).read_bytes()
+                await bot.send_photo(
+                    chat_id=chat_id,
+                    photo=photo,
+                    caption=caption,
+                    parse_mode="HTML",
+                )
+            elif media.url:
+                await bot.send_photo(
+                    chat_id=chat_id,
+                    photo=media.url,
+                    caption=caption,
+                    parse_mode="HTML",
+                )
 
     def _build_bot(self, token: str) -> Bot:
         proxy = proxy_for(self.secrets, "tg")
@@ -140,3 +158,30 @@ def _truncate_plain(value: str, limit: int) -> str:
     if len(value) <= limit:
         return value
     return f"{value[: max(0, limit - 3)].rstrip()}..."
+
+
+def _report_media(report: DailyReport) -> list[tuple[ReportItem, Any]]:
+    result = []
+    seen: set[tuple[str | None, str | None, int | None]] = set()
+    for item in [
+        *report.personal_items,
+        *report.top_items,
+        *(section_item for items in report.sections.values() for section_item in items),
+    ]:
+        for media in item.media:
+            if media.kind != "image":
+                continue
+            key = (media.path, media.url, media.message_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            result.append((item, media))
+    return result
+
+
+def _photo_caption(item: ReportItem) -> str:
+    title = escape(_truncate_plain(item.title, 160))
+    summary = escape(_truncate_plain(item.summary, 650))
+    if summary:
+        return f"<b>{title}</b>\n{summary}"
+    return f"<b>{title}</b>"

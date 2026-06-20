@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, cast
@@ -15,6 +16,7 @@ from src.core.models import (
     DailyReport,
     GroupConfig,
     GroupSummary,
+    MediaAttachment,
     ReportItem,
     Usage,
 )
@@ -78,7 +80,7 @@ class Summarizer:
                         prompt, self.app_config.llm.map_model, stage="map"
                     )
                     usage = combine_usage([media_usage, result.usage])
-                    summary = self._parse_group_summary(group, result.text, usage)
+                    summary = self._parse_group_summary(group, messages, result.text, usage)
                     log.info(
                         "Group summary completed title={} bullets={} tokens={} cost={:.6f}",
                         group.title,
@@ -175,12 +177,19 @@ class Summarizer:
             log.warning("Reduce summary failed error={}", exc)
             return self._fallback_report(summaries)
 
-    def _parse_group_summary(self, group: GroupConfig, text: str, usage: Usage) -> GroupSummary:
+    def _parse_group_summary(
+        self, group: GroupConfig, messages: list[CleanMessage], text: str, usage: Usage
+    ) -> GroupSummary:
         data = _json_loads(text)
         bullets = _items_from_dicts(
             data.get("bullets", []),
             fallback_category=group.category,
             group_title=group.title,
+        )
+        bullets = _attach_message_media(
+            bullets,
+            messages,
+            media_dir=self.app_config.media.media_dir,
         )
         return GroupSummary(
             group=group,
@@ -214,6 +223,11 @@ class Summarizer:
             sections = _sections_from_summaries(summaries)
         if not top_items:
             top_items = _top_items_from_sections(sections, self.app_config.report.top_n)
+        top_items = _attach_summary_media(top_items, summaries)
+        sections = {
+            category: _attach_summary_media(items, summaries)
+            for category, items in sections.items()
+        }
         personal_items = _personal_items(top_items, sections, self.app_config.report.top_n)
         top_items = [item for item in top_items if not item.mentions_me][
             : self.app_config.report.top_n
@@ -297,17 +311,186 @@ def _item_from_dict(
     links = item.get("links") or []
     if isinstance(links, str):
         links = [links]
+    message_ids = _message_ids_from_value(
+        item.get("message_ids") or item.get("msg_ids") or item.get("message_id")
+    )
+    message_ids.extend(_message_ids_from_text(f"{title or ''}\n{summary or ''}"))
+    media = _media_from_value(item.get("media") or item.get("images") or [])
     return ReportItem(
         title=str(title or summary)[:80],
         summary=str(summary or ""),
         importance=int(item.get("importance") or 3),
         category=_safe_category(item.get("category"), fallback_category),
         links=[str(link) for link in links],
+        media=media,
+        message_ids=_unique_ints(message_ids),
         mentions_me=bool(item.get("mentions_me", False)),
         group_title=str(item.get("group_title") or group_title)
         if item.get("group_title") or group_title
         else None,
     )
+
+
+def _media_from_value(value: Any) -> list[MediaAttachment]:
+    if not isinstance(value, list):
+        return []
+    result = []
+    for item in value:
+        if isinstance(item, str):
+            result.append(MediaAttachment(url=item))
+        elif isinstance(item, dict):
+            try:
+                result.append(MediaAttachment.model_validate(item))
+            except Exception:
+                continue
+    return result
+
+
+def _message_ids_from_value(value: Any) -> list[int]:
+    if value is None:
+        return []
+    if isinstance(value, int):
+        return [value]
+    if isinstance(value, str):
+        return _message_ids_from_text(value)
+    if isinstance(value, list):
+        result = []
+        for item in value:
+            try:
+                result.append(int(item))
+            except Exception:
+                result.extend(_message_ids_from_text(str(item)))
+        return result
+    return []
+
+
+def _message_ids_from_text(value: str) -> list[int]:
+    return [int(item) for item in re.findall(r"(?:msg_id|message_id|id)\s*[=:]\s*(\d+)", value)]
+
+
+def _unique_ints(values: list[int]) -> list[int]:
+    result = []
+    seen = set()
+    for value in values:
+        if value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+    return result
+
+
+def _attach_message_media(
+    items: list[ReportItem],
+    messages: list[CleanMessage],
+    *,
+    media_dir: str,
+) -> list[ReportItem]:
+    attachments_by_id: dict[int, MediaAttachment] = {}
+    attachments_by_link: dict[str, MediaAttachment] = {}
+    for message in messages:
+        if message.meta.get("media_kind") != "image" or not message.meta.get("media_path"):
+            continue
+        attachment = MediaAttachment(
+            kind="image",
+            path=str(message.meta["media_path"]),
+            url=_media_url(str(message.meta["media_path"]), media_dir),
+            source_link=message.link,
+            message_id=message.tg_msg_id,
+        )
+        attachments_by_id[message.tg_msg_id] = attachment
+        if message.link:
+            attachments_by_link[message.link] = attachment
+
+    result = []
+    for item in items:
+        item_message_ids = list(item.message_ids)
+        attachments = list(item.media)
+        for link in item.links:
+            link_attachment = attachments_by_link.get(link)
+            if link_attachment:
+                attachments.append(link_attachment)
+                if link_attachment.message_id is not None:
+                    item_message_ids.append(link_attachment.message_id)
+        for message_id in item.message_ids:
+            id_attachment = attachments_by_id.get(message_id)
+            if id_attachment:
+                attachments.append(id_attachment)
+        result.append(
+            item.model_copy(
+                update={
+                    "media": _unique_media(attachments),
+                    "message_ids": _unique_ints(item_message_ids),
+                }
+            )
+        )
+    return result
+
+
+def _attach_summary_media(
+    items: list[ReportItem], summaries: list[GroupSummary]
+) -> list[ReportItem]:
+    media_by_link: dict[str, list[MediaAttachment]] = defaultdict(list)
+    media_by_id: dict[int, list[MediaAttachment]] = defaultdict(list)
+    media_by_title: dict[str, list[MediaAttachment]] = defaultdict(list)
+    ids_by_title: dict[str, list[int]] = defaultdict(list)
+    for summary in summaries:
+        for bullet in summary.bullets:
+            if not bullet.media:
+                continue
+            for link in bullet.links:
+                media_by_link[link].extend(bullet.media)
+            for message_id in bullet.message_ids:
+                media_by_id[message_id].extend(bullet.media)
+            key = _item_key(bullet)
+            media_by_title[key].extend(bullet.media)
+            ids_by_title[key].extend(bullet.message_ids)
+
+    result = []
+    for item in items:
+        attachments = list(item.media)
+        message_ids = list(item.message_ids)
+        for link in item.links:
+            attachments.extend(media_by_link.get(link, []))
+        for message_id in item.message_ids:
+            attachments.extend(media_by_id.get(message_id, []))
+        key = _item_key(item)
+        attachments.extend(media_by_title.get(key, []))
+        message_ids.extend(ids_by_title.get(key, []))
+        result.append(
+            item.model_copy(
+                update={
+                    "media": _unique_media(attachments),
+                    "message_ids": _unique_ints(message_ids),
+                }
+            )
+        )
+    return result
+
+
+def _item_key(item: ReportItem) -> str:
+    return f"{item.title}\n{item.summary}".strip().lower()
+
+
+def _unique_media(items: list[MediaAttachment]) -> list[MediaAttachment]:
+    result: list[MediaAttachment] = []
+    seen: set[tuple[str | None, str | None, int | None]] = set()
+    for item in items:
+        key = (item.path, item.url, item.message_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(item)
+    return result
+
+
+def _media_url(path: str, media_dir: str) -> str:
+    media_path = Path(path)
+    base = Path(media_dir)
+    try:
+        relative = media_path.resolve().relative_to(base.resolve())
+    except Exception:
+        relative = Path(media_path.name)
+    return "/media/" + relative.as_posix()
 
 
 def _safe_category(value: Any, fallback: Category = Category.GENERIC) -> Category:

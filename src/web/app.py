@@ -3,6 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from src.config.settings import AppConfig, SecretSettings, get_app_config, get_secret_settings, mask
 from src.core.interfaces import Source
@@ -50,6 +51,11 @@ def create_app(
     app.state.orchestrator = orchestrator
     app.state.scheduler_controller = scheduler_controller
     app.add_middleware(OptionalBasicAuthMiddleware, secrets=secret_settings)
+    app.mount(
+        "/media",
+        StaticFiles(directory=app_config.media.media_dir, check_dir=False),
+        name="media",
+    )
     app.include_router(ui_router)
     app.include_router(report_router)
 

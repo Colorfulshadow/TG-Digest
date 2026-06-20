@@ -189,12 +189,22 @@ class LLMResult(BaseModel):
     usage: Usage = Field(default_factory=Usage)
 
 
+class MediaAttachment(BaseModel):
+    kind: str = "image"
+    path: str | None = None
+    url: str | None = None
+    source_link: str | None = None
+    message_id: int | None = None
+
+
 class ReportItem(BaseModel):
     title: str
     summary: str
     importance: int = 3
     category: Category = Category.GENERIC
     links: list[str] = Field(default_factory=list)
+    media: list[MediaAttachment] = Field(default_factory=list)
+    message_ids: list[int] = Field(default_factory=list)
     mentions_me: bool = False
     group_title: str | None = None
 

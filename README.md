@@ -151,7 +151,10 @@ single contact sheet with message IDs, and sends that sheet to `media.vision_mod
 vision context. The checked-in default is `Qwen/Qwen3.6-35B-A3B`. If the provider or model does not
 support image input, the run falls back to text, media metadata, and source links. Video posts are
 not transcoded; the report keeps the original Telegram message link so they can be opened in
-Telegram. Accessible non-Telegram links are fetched only for bounded title/description context.
+Telegram. When a summarized item is matched to downloaded images, the Web/HTML/Markdown report
+renders those images inline; Telegram bot delivery sends the matched images as photo messages after
+the text digest. Accessible non-Telegram links are fetched only for bounded title/description
+context.
 
 Report items include like/dislike controls. Feedback is stored locally and summarized into future
 LLM prompts as preference memory; urgent, safety, medical, deadline, or direct-to-user items are not
@@ -213,8 +216,9 @@ Credential requirements:
 - `email`: `SMTP_HOST`, `SMTP_FROM` or `SMTP_USER`, `SMTP_TO`, optional `SMTP_PASS`
 
 Telegram bot delivery uses Bot API HTML formatting and splits long reports into multiple messages
-below the Telegram message length limit. The web report remains the complete archive; Telegram is a
-readable mobile preview with source links.
+below the Telegram message length limit. Matched report images are delivered as Telegram photo
+messages. The web report remains the complete archive; Telegram is a readable mobile preview with
+source links and inline media.
 
 ## Docker
 
