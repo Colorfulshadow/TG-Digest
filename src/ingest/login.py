@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable
 from getpass import getpass
 from pathlib import Path
+from typing import Any
 
 from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
@@ -12,6 +14,25 @@ from src.config.settings import get_secret_settings, mask
 from src.core.logging import get_logger
 
 log = get_logger("ingest.login")
+
+LOGIN_TIMEOUT_SECONDS = 90
+
+
+async def _with_timeout(awaitable: Awaitable[Any], label: str) -> Any:
+    try:
+        return await asyncio.wait_for(awaitable, timeout=LOGIN_TIMEOUT_SECONDS)
+    except TimeoutError as exc:
+        raise RuntimeError(
+            f"Telegram login timed out during {label}. Check TG_PROXY_URL/PROXY_URL and network connectivity."
+        ) from exc
+
+
+def _read_code() -> str:
+    return input("Telegram code: ").strip()
+
+
+def _read_password() -> str:
+    return getpass("Telegram 2FA password: ")
 
 
 async def login() -> None:
@@ -28,21 +49,23 @@ async def login() -> None:
     session_path.parent.mkdir(parents=True, exist_ok=True)
     proxy = telethon_proxy_tuple(proxy_for(secrets, "tg"))
     client = TelegramClient(str(session_path), int(api_id), api_hash, proxy=proxy)
-    await client.connect()
+    await _with_timeout(client.connect(), "connect")
     try:
-        if await client.is_user_authorized():
+        if await _with_timeout(client.is_user_authorized(), "authorization check"):
             log.info("Telegram session already authorized for phone={}", mask(phone))
             return
-        await client.send_code_request(phone)
-        code = (await asyncio.to_thread(input, "Telegram code: ")).strip()
+        log.info("Requesting Telegram login code for phone={}", mask(phone))
+        await _with_timeout(client.send_code_request(phone), "code request")
+        code = _read_code()
         try:
-            await client.sign_in(phone=phone, code=code)
+            log.info("Submitting Telegram login code for phone={}", mask(phone))
+            await _with_timeout(client.sign_in(phone=phone, code=code), "code sign-in")
         except SessionPasswordNeededError:
-            password = await asyncio.to_thread(getpass, "Telegram 2FA password: ")
-            await client.sign_in(password=password)
+            password = _read_password()
+            await _with_timeout(client.sign_in(password=password), "2FA sign-in")
         log.info("Telegram login completed for phone={}", mask(phone))
     finally:
-        await client.disconnect()
+        await _with_timeout(client.disconnect(), "disconnect")
 
 
 def main() -> None:
