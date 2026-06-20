@@ -193,5 +193,42 @@ def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypat
 
     assert response.status_code == 200
     assert built.ran is True
+    assert built.run_kwargs == {"use_cursors": True, "advance_cursors": True}
+    assert repo.latest_report() is None
+
+
+def test_run_window_replays_time_window_without_advancing_cursor(tmp_path, monkeypatch):
+    class FakeOrchestrator:
+        def __init__(self) -> None:
+            self.source = object()
+            self.run_kwargs = None
+
+        async def run(self, **kwargs) -> None:
+            self.run_kwargs = kwargs
+
+    built = FakeOrchestrator()
+
+    def fake_build_orchestrator(config, secrets, repository):
+        return built
+
+    import src.web.ui.routes as routes
+
+    monkeypatch.setattr(routes, "build_orchestrator", fake_build_orchestrator)
+    secrets = SecretSettings(
+        TG_API_ID="123",
+        TG_API_HASH="hash",
+        TG_PHONE="+100",
+        LLM_API_KEY="key",
+        LLM_BASE_URL="https://example.test/v1",
+    )
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'window.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    repo = Repository(engine)
+    client = TestClient(create_app(app_config=config, secret_settings=secrets, repository=repo))
+
+    response = client.post("/ui/run-window")
+
+    assert response.status_code == 200
     assert built.run_kwargs == {"use_cursors": False, "advance_cursors": False}
     assert repo.latest_report() is None

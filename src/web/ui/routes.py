@@ -228,6 +228,17 @@ async def status_partial(request: Request) -> HTMLResponse:
 
 @router.post("/ui/run-now", response_class=HTMLResponse)
 async def run_now(request: Request) -> HTMLResponse:
+    return await _run_digest(request, use_cursors=True, advance_cursors=True)
+
+
+@router.post("/ui/run-window", response_class=HTMLResponse)
+async def run_window(request: Request) -> HTMLResponse:
+    return await _run_digest(request, use_cursors=False, advance_cursors=False)
+
+
+async def _run_digest(
+    request: Request, *, use_cursors: bool, advance_cursors: bool
+) -> HTMLResponse:
     repo = request.app.state.repo
     orchestrator = getattr(request.app.state, "orchestrator", None)
     secrets = request.app.state.secrets
@@ -237,7 +248,7 @@ async def run_now(request: Request) -> HTMLResponse:
         request.app.state.orchestrator = orchestrator
         request.app.state.source = orchestrator.source
     if orchestrator is not None:
-        await orchestrator.run(use_cursors=False, advance_cursors=False)
+        await orchestrator.run(use_cursors=use_cursors, advance_cursors=advance_cursors)
     else:
         run = repo.create_run()
         report = _demo_report(run.id)

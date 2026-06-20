@@ -31,10 +31,10 @@
       <p class="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-200">{{ latest_run.error }}</p>
     {% endif %}
   {% else %}
-    <p class="mt-4 text-sm text-slate-500 dark:text-slate-400">点击“立即生成”会创建一份本地 demo 报告。</p>
+    <p class="mt-4 text-sm text-slate-500 dark:text-slate-400">点击“立即生成”会按增量 cursor 运行；也可以按过去 {{ config.schedule.time_window_hours }} 小时重放生成。</p>
   {% endif %}
   <div class="mt-4 rounded-md border border-stone-200 px-3 py-2 text-xs dark:border-slate-800">
-    <span class="text-slate-500 dark:text-slate-400">立即生成模式</span>
+    <span class="text-slate-500 dark:text-slate-400">运行模式</span>
     <span class="float-right font-medium {{ 'text-teal-700 dark:text-teal-300' if real_pipeline_mode else 'text-amber-700 dark:text-amber-300' }}">
       {{ "真实 pipeline：按已启用群组生成" if real_pipeline_mode else "Demo：缺少真实 pipeline 或凭据" }}
     </span>

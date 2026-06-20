@@ -18,6 +18,15 @@
           <i data-lucide="play" class="h-4 w-4"></i>
           立即生成
         </button>
+        <button
+          class="inline-flex items-center gap-2 rounded-md border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800 hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-500 dark:border-teal-500 dark:text-teal-200 dark:hover:bg-teal-950/40"
+          hx-post="/ui/run-window"
+          hx-target="#status-panel"
+          hx-swap="outerHTML"
+        >
+          <i data-lucide="history" class="h-4 w-4"></i>
+          根据过去 {{ config.schedule.time_window_hours }} 小时生成
+        </button>
         <a
           class="inline-flex items-center gap-2 rounded-md border border-stone-300 px-4 py-2 text-sm font-semibold hover:bg-stone-100 dark:border-slate-700 dark:hover:bg-slate-800"
           href="/reports/latest"
