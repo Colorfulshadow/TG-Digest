@@ -8,7 +8,9 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from src.config.env_file import ENV_SECTIONS, update_env_file
 from src.config.group_config import GroupConfigStore
+from src.config.settings import get_secret_settings
 from src.core.models import (
     Category,
     DailyReport,
@@ -18,6 +20,13 @@ from src.core.models import (
     RunStatus,
     Usage,
 )
+from src.core.runtime import (
+    build_orchestrator,
+    build_source,
+    config_with_overrides,
+    real_pipeline_ready,
+)
+from src.ingest.login import complete_login, request_code
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path("src/web/ui/templates")))
@@ -44,7 +53,11 @@ async def groups_partial(request: Request, q: str = "") -> HTMLResponse:
 async def sync_dialogs(request: Request) -> HTMLResponse:
     repo = request.app.state.repo
     config = request.app.state.config
+    secrets = request.app.state.secrets
     source = getattr(request.app.state, "source", None)
+    if source is None and secrets.is_configured("tg_api_id", "tg_api_hash", "tg_phone"):
+        source = build_source(config, secrets)
+        request.app.state.source = source
     if source is not None:
         try:
             dialogs = await source.list_dialogs()
@@ -132,6 +145,68 @@ async def update_settings(
     return response
 
 
+@router.get("/ui/credentials", response_class=HTMLResponse)
+async def credentials_partial(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "partials/credentials.html", _context(request))
+
+
+@router.post("/ui/credentials", response_class=HTMLResponse)
+async def update_credentials(request: Request) -> HTMLResponse:
+    form = await request.form()
+    changed = update_env_file({key: str(value) for key, value in form.items()})
+    get_secret_settings.cache_clear()
+    request.app.state.secrets = get_secret_settings()
+    request.app.state.source = None
+    request.app.state.orchestrator = None
+    message = f"已更新 {len(changed)} 项凭据" if changed else "没有变更; 空输入会保留现有值"
+    response = templates.TemplateResponse(
+        request,
+        "partials/credentials.html",
+        _context(request, credential_notice=message),
+    )
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
+@router.post("/ui/telegram-login/request-code", response_class=HTMLResponse)
+async def request_telegram_code(request: Request) -> HTMLResponse:
+    try:
+        await request_code(request.app.state.secrets)
+        message = "验证码已发送, 请在下方输入 Telegram 收到的验证码"
+    except Exception as exc:
+        message = f"请求验证码失败: {exc}"
+    return templates.TemplateResponse(
+        request,
+        "partials/credentials.html",
+        _context(request, credential_notice=message),
+    )
+
+
+@router.post("/ui/telegram-login/complete", response_class=HTMLResponse)
+async def complete_telegram_login(
+    request: Request,
+    code: Annotated[str, Form()],
+    password: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    try:
+        await complete_login(
+            code=code,
+            password=password or None,
+            secrets=request.app.state.secrets,
+        )
+        request.app.state.source = None
+        message = "Telegram 登录完成"
+    except Exception as exc:
+        message = f"Telegram 登录失败: {exc}"
+    response = templates.TemplateResponse(
+        request,
+        "partials/credentials.html",
+        _context(request, credential_notice=message),
+    )
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
 @router.get("/ui/costs", response_class=HTMLResponse)
 async def costs_partial(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "partials/costs.html", _context(request))
@@ -154,6 +229,12 @@ async def status_partial(request: Request) -> HTMLResponse:
 async def run_now(request: Request) -> HTMLResponse:
     repo = request.app.state.repo
     orchestrator = getattr(request.app.state, "orchestrator", None)
+    secrets = request.app.state.secrets
+    if orchestrator is None and real_pipeline_ready(secrets):
+        runtime_config = config_with_overrides(request.app.state.config, repo)
+        orchestrator = build_orchestrator(runtime_config, secrets, repo)
+        request.app.state.orchestrator = orchestrator
+        request.app.state.source = orchestrator.source
     if orchestrator is not None:
         await orchestrator.run()
     else:
@@ -169,7 +250,9 @@ async def run_now(request: Request) -> HTMLResponse:
     return response
 
 
-def _context(request: Request, group_query: str = "") -> dict[str, Any]:
+def _context(
+    request: Request, group_query: str = "", credential_notice: str = ""
+) -> dict[str, Any]:
     repo = request.app.state.repo
     config = request.app.state.config
     secrets = request.app.state.secrets
@@ -200,6 +283,12 @@ def _context(request: Request, group_query: str = "") -> dict[str, Any]:
             "daily_budget_usd": daily_budget,
             "warn_ratio": cost_overrides.get("warn_ratio", config.cost.warn_ratio),
         },
+        "credential_sections": _credential_sections(secrets),
+        "credential_notice": credential_notice,
+        "telegram_session_ready": Path("data/session/tg_digest.session").exists(),
+        "real_pipeline_ready": real_pipeline_ready(secrets),
+        "real_pipeline_mode": getattr(request.app.state, "orchestrator", None) is not None
+        or real_pipeline_ready(secrets),
         "daily_cost": daily_cost,
         "daily_budget": daily_budget,
         "budget_percent": min(100, int((daily_cost / daily_budget) * 100)) if daily_budget else 0,
@@ -213,6 +302,26 @@ def _context(request: Request, group_query: str = "") -> dict[str, Any]:
             "web_auth": secrets.is_configured("web_auth_user", "web_auth_pass"),
         },
     }
+
+
+def _credential_sections(secrets) -> list[dict[str, Any]]:
+    sections = []
+    for title, fields in ENV_SECTIONS:
+        sections.append(
+            {
+                "title": title,
+                "fields": [
+                    {
+                        "key": field.key,
+                        "label": field.label,
+                        "secret": field.secret,
+                        "configured": bool(secrets.reveal(field.setting_name)),
+                    }
+                    for field in fields
+                ],
+            }
+        )
+    return sections
 
 
 def _group_view(groups: list[GroupConfig], query: str) -> dict[str, Any]:

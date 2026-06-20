@@ -52,7 +52,7 @@ class SecretSettings(BaseSettings):
 
 
 class ScheduleConfig(BaseModel):
-    cron: str = "30 6 * * *"
+    cron: str = "30 7 * * *"
     time_window_hours: int = 24
     timezone: str = "Asia/Shanghai"
     missed_run_grace_hours: int = 4

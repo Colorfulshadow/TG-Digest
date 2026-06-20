@@ -44,6 +44,7 @@ class PromptRegistry:
     def reduce_prompt(self, summaries_json: str, *, top_n: int) -> list[dict[str, str]]:
         system = (
             "You create the final TG-Digest daily report from group summaries. "
+            "Default to concise Simplified Chinese for the title, section labels, and all summaries. "
             "Return valid JSON only with keys: title, top_items, sections. "
             "top_items is an array of important items. sections is an object keyed by category."
         )

@@ -66,6 +66,8 @@ Non-secret defaults live in `config/settings.yaml`:
 - web host/port
 
 The management UI can persist runtime overrides for LLM and budget settings in the database.
+It also includes a write-only credential panel for `.env`: configured values are shown only as
+configured/missing, input fields stay blank, and empty submissions keep existing values.
 
 ## Proxy
 
@@ -106,6 +108,22 @@ After Telegram sends the code:
 ```
 
 For accounts with 2FA, pipe the code and password on separate lines.
+
+The same request-code and complete-login flow is available in the web UI. Verification codes and
+2FA passwords are one-time inputs only and are not written to `.env`, the database, or logs.
+
+## Digest Runs
+
+Manual "Run now" and the scheduled daily job use the same pipeline when Telegram and LLM
+credentials are configured:
+
+- select groups where `enabled = true`
+- fetch messages newer than the per-group cursor and inside `schedule.time_window_hours`
+- cap each group by `max_messages` and prompt size by `max_tokens`
+- filter noise, deduplicate, map summaries per group, then reduce into one report
+
+Unread counts are only displayed and used for UI sorting. They do not decide what gets summarized.
+The default schedule is `30 7 * * *` in `Asia/Shanghai`, i.e. 07:30 every day.
 
 ## LLM Setup
 
@@ -150,7 +168,7 @@ Credential requirements:
 ## Docker
 
 ```powershell
-docker compose -f docker/docker-compose.yml up --build
+docker compose up --build
 ```
 
 The compose file mounts:

@@ -2,11 +2,23 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from src.config.settings import AppConfig, DatabaseConfig
+from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
 from src.core.models import Category, GroupConfig
 from src.store.db import create_db_engine, init_db
 from src.store.repositories import Repository
 from src.web.app import create_app
+
+
+def empty_secrets() -> SecretSettings:
+    return SecretSettings(
+        TG_API_ID="",
+        TG_API_HASH="",
+        TG_PHONE="",
+        TG_BOT_TOKEN="",
+        TG_TARGET_CHAT_ID="",
+        LLM_API_KEY="",
+        LLM_BASE_URL="",
+    )
 
 
 def client_with_repo(tmp_path):
@@ -14,7 +26,9 @@ def client_with_repo(tmp_path):
     engine = create_db_engine(config.database.url)
     init_db(engine)
     repo = Repository(engine)
-    client = TestClient(create_app(app_config=config, repository=repo))
+    client = TestClient(
+        create_app(app_config=config, secret_settings=empty_secrets(), repository=repo)
+    )
     return client, repo
 
 
@@ -100,3 +114,64 @@ def test_run_now_creates_demo_report(tmp_path):
 
     assert response.status_code == 200
     assert repo.latest_report() is not None
+
+
+def test_credentials_panel_is_write_only(tmp_path):
+    secrets = SecretSettings(
+        TG_API_ID="123",
+        TG_API_HASH="hash-value",
+        TG_PHONE="+100",
+        LLM_API_KEY="secret-key",
+        LLM_BASE_URL="https://example.test/v1",
+    )
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'creds.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    client = TestClient(
+        create_app(app_config=config, secret_settings=secrets, repository=Repository(engine))
+    )
+
+    response = client.get("/ui/credentials")
+
+    assert response.status_code == 200
+    assert "secret-key" not in response.text
+    assert "hash-value" not in response.text
+    assert "LLM_API_KEY" in response.text
+    assert "已配置" in response.text
+
+
+def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypatch):
+    class FakeOrchestrator:
+        def __init__(self) -> None:
+            self.source = object()
+            self.ran = False
+
+        async def run(self) -> None:
+            self.ran = True
+
+    built = FakeOrchestrator()
+
+    def fake_build_orchestrator(config, secrets, repository):
+        return built
+
+    import src.web.ui.routes as routes
+
+    monkeypatch.setattr(routes, "build_orchestrator", fake_build_orchestrator)
+    secrets = SecretSettings(
+        TG_API_ID="123",
+        TG_API_HASH="hash",
+        TG_PHONE="+100",
+        LLM_API_KEY="key",
+        LLM_BASE_URL="https://example.test/v1",
+    )
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'real.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    repo = Repository(engine)
+    client = TestClient(create_app(app_config=config, secret_settings=secrets, repository=repo))
+
+    response = client.post("/ui/run-now")
+
+    assert response.status_code == 200
+    assert built.ran is True
+    assert repo.latest_report() is None

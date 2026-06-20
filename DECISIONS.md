@@ -8,3 +8,4 @@
 - Docker Compose marks `.env` as optional so the zero-secret GUI can still boot during Phase A. Real integration gates still require `.env` values and never hard-code them.
 - The UI should not expose a full plaintext `.env` editor. A future credential panel may offer write-only secret updates with empty inputs, masked configured/missing status, and no value echoing.
 - Telegram login can be moved into the UI later, but verification codes and 2FA passwords must be one-time form inputs only. They should never be persisted in the database, config YAML, logs, or rendered HTML.
+- `Run now` should use the real orchestrator whenever Telegram user credentials and LLM credentials are configured, even when the app was started through the FastAPI factory for local preview. Demo reports are only a zero-secret fallback.

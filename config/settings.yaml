@@ -1,5 +1,5 @@
 schedule:
-  cron: "30 6 * * *"
+  cron: "30 7 * * *"
   time_window_hours: 24
   timezone: "Asia/Shanghai"
   missed_run_grace_hours: 4

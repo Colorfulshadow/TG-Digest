@@ -43,3 +43,9 @@ def test_custom_prompt_replaces_category_template():
 
     assert "Custom focus for Custom" in prompt[0]["content"]
     assert "News-channel focus" not in prompt[0]["content"]
+
+
+def test_reduce_prompt_defaults_to_simplified_chinese():
+    prompt = PromptRegistry().reduce_prompt("[]", top_n=3)
+
+    assert "Simplified Chinese" in prompt[0]["content"]

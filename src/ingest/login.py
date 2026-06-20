@@ -12,7 +12,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 
 from src.config.proxy import proxy_for, telethon_proxy_tuple
-from src.config.settings import get_secret_settings, mask
+from src.config.settings import SecretSettings, get_secret_settings, mask
 from src.core.logging import get_logger
 
 log = get_logger("ingest.login")
@@ -72,8 +72,8 @@ def _clear_login_state() -> None:
     LOGIN_STATE_PATH.unlink(missing_ok=True)
 
 
-async def _client_context() -> tuple[TelegramClient, str]:
-    secrets = get_secret_settings()
+async def _client_context(secrets: SecretSettings | None = None) -> tuple[TelegramClient, str]:
+    secrets = secrets or get_secret_settings()
     api_id = secrets.reveal("tg_api_id")
     api_hash = secrets.reveal("tg_api_hash")
     phone = secrets.reveal("tg_phone")
@@ -88,8 +88,8 @@ async def _client_context() -> tuple[TelegramClient, str]:
     return client, phone
 
 
-async def request_code() -> None:
-    client, phone = await _client_context()
+async def request_code(secrets: SecretSettings | None = None) -> None:
+    client, phone = await _client_context(secrets)
     await _with_timeout(client.connect(), "connect")
     try:
         if await _with_timeout(client.is_user_authorized(), "authorization check"):
@@ -106,15 +106,21 @@ async def request_code() -> None:
         await _with_timeout(client.disconnect(), "disconnect")
 
 
-async def complete_login() -> None:
-    client, _configured_phone = await _client_context()
+async def complete_login(
+    code: str | None = None,
+    password: str | None = None,
+    secrets: SecretSettings | None = None,
+) -> None:
+    client, _configured_phone = await _client_context(secrets)
     phone, phone_code_hash = _load_login_state()
     await _with_timeout(client.connect(), "connect")
     try:
         if await _with_timeout(client.is_user_authorized(), "authorization check"):
             log.info("Telegram session already authorized for phone={}", mask(phone))
             return
-        code = _read_code()
+        code = (code if code is not None else _read_code()).strip()
+        if not code:
+            raise RuntimeError("Telegram verification code is required")
         try:
             log.info("Submitting Telegram login code for phone={}", mask(phone))
             await _with_timeout(
@@ -123,7 +129,9 @@ async def complete_login() -> None:
             )
         except SessionPasswordNeededError:
             log.warning("Telegram account requires 2FA password for phone={}", mask(phone))
-            password = _read_password()
+            password = (password if password is not None else _read_password()).strip()
+            if not password:
+                raise RuntimeError("Telegram 2FA password is required") from None
             await _with_timeout(client.sign_in(password=password), "2FA sign-in")
         _clear_login_state()
         log.info("Telegram login completed for phone={}", mask(phone))
