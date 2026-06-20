@@ -4,7 +4,8 @@ services:
       context: ..
       dockerfile: docker/Dockerfile
     env_file:
-      - ../.env
+      - path: ../.env
+        required: false
     volumes:
       - ../data/session:/app/data/session
       - ../data/db:/app/data/db

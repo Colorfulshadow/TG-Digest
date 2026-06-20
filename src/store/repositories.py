@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import func
 from sqlmodel import Session, select
@@ -31,8 +31,9 @@ class Repository:
 
     def enabled_groups(self) -> list[GroupConfig]:
         with Session(self.engine) as session:
+            enabled_col = cast(Any, Group.enabled)
             groups = session.exec(
-                select(Group).where(Group.enabled.is_(True)).order_by(Group.title)
+                select(Group).where(enabled_col.is_(True)).order_by(Group.title)
             ).all()
             return [self._to_group_config(group) for group in groups]
 
@@ -40,7 +41,8 @@ class Repository:
         with Session(self.engine) as session:
             query = select(Group).order_by(Group.title)
             if not include_disabled:
-                query = query.where(Group.enabled.is_(True))
+                enabled_col = cast(Any, Group.enabled)
+                query = query.where(enabled_col.is_(True))
             return [self._to_group_config(group) for group in session.exec(query).all()]
 
     def upsert_group(self, group_config: GroupConfig) -> GroupConfig:
@@ -182,7 +184,7 @@ class Repository:
     def latest_report(self) -> ReportRecord | None:
         with Session(self.engine) as session:
             return session.exec(
-                select(ReportRecord).order_by(ReportRecord.created_at.desc())
+                select(ReportRecord).order_by(cast(Any, ReportRecord.created_at).desc())
             ).first()
 
     def get_report(self, report_id: int) -> ReportRecord | None:
@@ -191,13 +193,14 @@ class Repository:
 
     def list_reports(self, query: str | None = None, limit: int = 50) -> list[ReportRecord]:
         with Session(self.engine) as session:
-            statement = select(ReportRecord).order_by(ReportRecord.created_at.desc()).limit(limit)
+            created_col = cast(Any, ReportRecord.created_at)
+            statement = select(ReportRecord).order_by(created_col.desc()).limit(limit)
             if query:
                 like = f"%{query}%"
                 statement = (
                     select(ReportRecord)
-                    .where(ReportRecord.search_text.like(like))
-                    .order_by(ReportRecord.created_at.desc())
+                    .where(cast(Any, ReportRecord.search_text).like(like))
+                    .order_by(created_col.desc())
                     .limit(limit)
                 )
             return list(session.exec(statement).all())
@@ -206,7 +209,7 @@ class Repository:
         with Session(self.engine) as session:
             return list(
                 session.exec(
-                    select(RunRecord).order_by(RunRecord.started_at.desc()).limit(limit)
+                    select(RunRecord).order_by(cast(Any, RunRecord.started_at).desc()).limit(limit)
                 ).all()
             )
 

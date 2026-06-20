@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol
 
 from src.core.models import (
@@ -20,7 +21,7 @@ class Source(Protocol):
 
 
 class Filter(Protocol):
-    def apply(self, messages: list[RawMessage | CleanMessage]) -> list[CleanMessage]: ...
+    def apply(self, messages: Sequence[RawMessage | CleanMessage]) -> list[CleanMessage]: ...
 
 
 class LLMClient(Protocol):

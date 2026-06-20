@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from src.core.models import CleanMessage, RawMessage
 
@@ -33,7 +34,7 @@ class NoiseFilter:
         self.drop_short_chatter = drop_short_chatter
         self.short_chatter_max_len = short_chatter_max_len
 
-    def apply(self, messages: list[RawMessage | CleanMessage]) -> list[CleanMessage]:
+    def apply(self, messages: Sequence[RawMessage | CleanMessage]) -> list[CleanMessage]:
         cleaned: list[CleanMessage] = []
         for message in messages:
             clean = _to_clean(message)

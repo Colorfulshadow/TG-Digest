@@ -25,7 +25,7 @@ def redact_text(value: str) -> str:
     return redacted
 
 
-def _patch_record(record: dict[str, Any]) -> None:
+def _patch_record(record: Any) -> None:
     record["message"] = redact_text(record["message"])
 
 

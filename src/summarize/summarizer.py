@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections import defaultdict
-from typing import Any
+from typing import Any, cast
 
 from src.config.settings import AppConfig
 from src.core.interfaces import LLMClient
@@ -160,7 +160,7 @@ def _json_loads(text: str) -> dict[str, Any]:
         stripped = stripped.strip("`")
         if stripped.lower().startswith("json"):
             stripped = stripped[4:].strip()
-    return json.loads(stripped)
+    return cast(dict[str, Any], json.loads(stripped))
 
 
 def _item_from_dict(

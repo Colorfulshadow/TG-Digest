@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 
 from src.core.models import CleanMessage, RawMessage
 
@@ -12,7 +13,7 @@ class LinkFilter:
     def __init__(self, *, expand_short_links: bool = False) -> None:
         self.expand_short_links = expand_short_links
 
-    def apply(self, messages: list[RawMessage | CleanMessage]) -> list[CleanMessage]:
+    def apply(self, messages: Sequence[RawMessage | CleanMessage]) -> list[CleanMessage]:
         result: list[CleanMessage] = []
         for message in messages:
             clean = _to_clean(message)

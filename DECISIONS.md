@@ -4,3 +4,5 @@
 
 - The local virtual environment already exists as `venv/`. The project will use that environment for all installs and commands instead of creating a duplicate `.venv/`; both names remain ignored by Git. This preserves the R1 rule that all Python work happens inside a project-local virtual environment.
 - Phase A defaults delivery to `web` only. Telegram, LLM, ntfy, and email live behind configuration and credential gates so tests and local startup work with zero real secrets.
+- The management UI seeds local demo dialogs and a demo report when no Telegram source or orchestrator is attached. In the production composition root, the same routes use the real `TelegramSource` and `Orchestrator`.
+- Docker Compose marks `.env` as optional so the zero-secret GUI can still boot during Phase A. Real integration gates still require `.env` values and never hard-code them.

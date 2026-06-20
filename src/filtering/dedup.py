@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Sequence
 
 from src.core.models import CleanMessage, RawMessage
 
@@ -10,7 +11,7 @@ SPACE_RE = re.compile(r"\s+")
 
 
 class DedupFilter:
-    def apply(self, messages: list[RawMessage | CleanMessage]) -> list[CleanMessage]:
+    def apply(self, messages: Sequence[RawMessage | CleanMessage]) -> list[CleanMessage]:
         seen: set[str] = set()
         result: list[CleanMessage] = []
         for message in messages:
