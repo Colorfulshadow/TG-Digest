@@ -17,6 +17,7 @@ dependencies = [
   "litellm>=1.60.0",
   "loguru>=0.7.2",
   "pydantic-settings>=2.6.0",
+  "python-socks[asyncio]>=2.5.0",
   "python-multipart>=0.0.12",
   "python-telegram-bot>=21.6",
   "PySocks>=1.7.1",
