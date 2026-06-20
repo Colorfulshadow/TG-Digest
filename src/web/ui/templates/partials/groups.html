@@ -1,96 +1,129 @@
-<div id="groups-panel" class="rounded-md border border-stone-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-  <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-    <div>
-      <p class="text-sm text-slate-500 dark:text-slate-400">群组选择</p>
-      <h2 class="mt-1 text-xl font-semibold">纳入摘要的对话</h2>
-    </div>
-    <button
-      class="inline-flex items-center justify-center gap-2 rounded-md border border-stone-300 px-3 py-2 text-sm font-semibold hover:bg-stone-100 dark:border-slate-700 dark:hover:bg-slate-800"
-      hx-post="/ui/dialogs/sync"
-      hx-target="#groups-panel"
-      hx-swap="outerHTML"
-    >
-      <i data-lucide="download-cloud" class="h-4 w-4"></i>
-      拉取对话
-    </button>
-  </div>
-
-  <div class="mt-4">
-    <label class="sr-only" for="group-search">搜索群组</label>
-    <div class="relative">
-      <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"></i>
-      <input
-        id="group-search"
-        name="q"
-        value="{{ query|default('') }}"
-        class="w-full rounded-md border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-teal-900"
-        placeholder="搜索标题"
-        hx-get="/ui/groups"
-        hx-trigger="keyup changed delay:250ms"
+<div id="groups-panel" class="rounded-md border border-stone-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+  <div class="border-b border-stone-200 p-5 dark:border-slate-800">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div class="min-w-0">
+        <p class="text-sm text-slate-500 dark:text-slate-400">群组选择</p>
+        <h2 class="mt-1 text-xl font-semibold">纳入摘要的对话</h2>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          默认只展示 {{ group_visible_count }} / {{ group_total }} 个对话；主要通过搜索定位群组。
+          {% if group_has_more %}当前结果还有 {{ group_match_count - group_visible_count }} 个未显示。{% endif %}
+        </p>
+      </div>
+      <button
+        class="inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-stone-300 px-3 py-2 text-sm font-semibold hover:bg-stone-100 disabled:cursor-wait disabled:opacity-60 dark:border-slate-700 dark:hover:bg-slate-800"
+        hx-post="/ui/dialogs/sync"
         hx-target="#groups-panel"
         hx-swap="outerHTML"
-      />
+      >
+        <i data-lucide="download-cloud" class="h-4 w-4"></i>
+        <span>拉取对话</span>
+        <span class="htmx-indicator text-xs text-slate-500">同步中</span>
+      </button>
+    </div>
+
+    <div class="mt-4">
+      <label class="sr-only" for="group-search">搜索群组</label>
+      <div class="relative">
+        <i data-lucide="search" class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400"></i>
+        <input
+          id="group-search"
+          name="q"
+          value="{{ group_query }}"
+          class="w-full rounded-md border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 dark:border-slate-700 dark:bg-slate-950 dark:focus:ring-teal-900"
+          placeholder="搜索标题、类型或 chat id"
+          hx-get="/ui/groups"
+          hx-trigger="keyup changed delay:250ms"
+          hx-target="#groups-panel"
+          hx-swap="outerHTML"
+        />
+      </div>
+      <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+        {% if group_query %}
+          <span>匹配 {{ group_match_count }} 个，显示前 {{ group_visible_count }} 个</span>
+          <a class="font-medium text-teal-700 hover:underline dark:text-teal-300" hx-get="/ui/groups" hx-target="#groups-panel" hx-swap="outerHTML">清空搜索</a>
+        {% else %}
+          <span>优先显示已启用与未读较多的对话。</span>
+        {% endif %}
+      </div>
     </div>
   </div>
 
-  <div class="mt-4 grid gap-3">
+  <div class="max-h-[46rem] overflow-y-auto">
     {% for group in groups %}
       <form
-        class="rounded-md border border-stone-200 p-4 dark:border-slate-800"
+        class="border-b border-stone-200 p-4 last:border-b-0 dark:border-slate-800"
         hx-post="/ui/groups/{{ group.id }}"
         hx-target="#groups-panel"
         hx-swap="outerHTML"
       >
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <label class="inline-flex items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" name="enabled" class="h-4 w-4 rounded border-stone-300 text-teal-700 focus:ring-teal-600" {% if group.enabled %}checked{% endif %} />
-                <span class="truncate">{{ group.title }}</span>
-              </label>
+        <input type="hidden" name="q" value="{{ group_query }}" />
+        <div class="flex min-w-0 items-start gap-3">
+          <input
+            type="checkbox"
+            name="enabled"
+            aria-label="启用 {{ group.title }}"
+            class="mt-1 h-4 w-4 shrink-0 rounded border-stone-300 text-teal-700 focus:ring-teal-600"
+            {% if group.enabled %}checked{% endif %}
+          />
+          <div class="min-w-0 flex-1">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="max-w-full truncate text-sm font-semibold sm:max-w-[24rem]" title="{{ group.title }}">{{ group.title }}</span>
               <span class="rounded bg-stone-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ group.dialog_type }}</span>
-              <span class="text-xs text-slate-500 dark:text-slate-400">未读 {{ group.unread_count }}</span>
+              {% if group.enabled %}
+                <span class="rounded bg-teal-50 px-2 py-0.5 text-xs font-medium text-teal-700 dark:bg-teal-950/50 dark:text-teal-200">已启用</span>
+              {% endif %}
+              {% if group.unread_count %}
+                <span class="rounded bg-amber-50 px-2 py-0.5 text-xs text-amber-700 dark:bg-amber-950/50 dark:text-amber-200">未读 {{ group.unread_count }}</span>
+              {% endif %}
             </div>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ group.tg_chat_id }}</p>
+            <p class="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">{{ group.tg_chat_id }}</p>
+
+            <div class="mt-3 grid gap-3 md:grid-cols-3">
+              <label class="text-sm">
+                <span class="mb-1 block text-slate-500 dark:text-slate-400">类别</span>
+                <select name="category" class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950">
+                  {% for category in categories %}
+                    <option value="{{ category.value }}" {% if group.category == category %}selected{% endif %}>{{ category.value }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label class="text-sm">
+                <span class="mb-1 block text-slate-500 dark:text-slate-400">最大消息</span>
+                <input type="number" name="max_messages" value="{{ group.max_messages }}" min="1" max="2000" class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              </label>
+              <label class="text-sm">
+                <span class="mb-1 block text-slate-500 dark:text-slate-400">最大 token</span>
+                <input type="number" name="max_tokens" value="{{ group.max_tokens }}" min="500" max="100000" class="w-full rounded-md border border-stone-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950" />
+              </label>
+            </div>
+
+            <details class="mt-3">
+              <summary class="cursor-pointer text-sm font-medium text-teal-700 dark:text-teal-300">专属 prompt</summary>
+              <div x-data="{ count: {{ (group.custom_prompt or '')|length }} }">
+                <textarea
+                  name="custom_prompt"
+                  rows="4"
+                  maxlength="4000"
+                  x-on:input="count = $event.target.value.length"
+                  class="mt-2 w-full resize-y rounded-md border border-stone-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+                  placeholder="留空则继承类别模板；可使用 {group_title}、{category}、{time_window}、{username}、{messages}"
+                >{{ group.custom_prompt or "" }}</textarea>
+                <p class="mt-1 text-right text-xs text-slate-500 dark:text-slate-400"><span x-text="count"></span>/4000</p>
+              </div>
+            </details>
           </div>
-          <button aria-label="保存群组配置" class="inline-flex items-center justify-center rounded-md bg-mint p-2 text-white hover:bg-teal-800">
+          <button aria-label="保存群组配置" class="inline-flex shrink-0 items-center justify-center rounded-md bg-mint p-2 text-white hover:bg-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-500">
             <i data-lucide="save" class="h-4 w-4"></i>
           </button>
         </div>
-        <div class="mt-3 grid gap-3 sm:grid-cols-3">
-          <label class="text-sm">
-            <span class="mb-1 block text-slate-500 dark:text-slate-400">类别</span>
-            <select name="category" class="w-full rounded-md border border-stone-300 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-950">
-              {% for category in categories %}
-                <option value="{{ category.value }}" {% if group.category == category %}selected{% endif %}>{{ category.value }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label class="text-sm">
-            <span class="mb-1 block text-slate-500 dark:text-slate-400">最大消息</span>
-            <input type="number" name="max_messages" value="{{ group.max_messages }}" min="1" max="2000" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
-          </label>
-          <label class="text-sm">
-            <span class="mb-1 block text-slate-500 dark:text-slate-400">最大 token</span>
-            <input type="number" name="max_tokens" value="{{ group.max_tokens }}" min="500" max="100000" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
-          </label>
-        </div>
-        <details class="mt-3">
-          <summary class="cursor-pointer text-sm font-medium text-teal-700 dark:text-teal-300">专属 prompt</summary>
-          <textarea
-            name="custom_prompt"
-            rows="4"
-            maxlength="4000"
-            x-data="{ count: {{ (group.custom_prompt or '')|length }} }"
-            x-on:input="count = $event.target.value.length"
-            class="mt-2 w-full rounded-md border border-stone-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-            placeholder="留空则继承类别模板；可使用 {group_title}、{category}、{time_window}、{username}、{messages}"
-          >{{ group.custom_prompt or "" }}</textarea>
-        </details>
       </form>
     {% else %}
-      <div class="rounded-md border border-dashed border-stone-300 p-8 text-center dark:border-slate-700">
-        <p class="text-sm text-slate-500 dark:text-slate-400">暂无对话，先拉取本地 demo 或登录 Telegram 后同步。</p>
+      <div class="p-8 text-center">
+        <div class="mx-auto grid h-11 w-11 place-items-center rounded-md bg-stone-100 text-slate-500 dark:bg-slate-800 dark:text-slate-300">
+          <i data-lucide="message-circle-off" class="h-5 w-5"></i>
+        </div>
+        <p class="mt-3 text-sm font-medium">没有匹配的对话</p>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">换个关键词，或先同步 Telegram 对话。</p>
       </div>
     {% endfor %}
   </div>

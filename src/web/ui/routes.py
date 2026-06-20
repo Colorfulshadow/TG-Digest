@@ -21,6 +21,8 @@ from src.core.models import (
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path("src/web/ui/templates")))
+GROUP_PREVIEW_LIMIT = 8
+GROUP_SEARCH_LIMIT = 25
 
 
 @router.get("/", response_class=HTMLResponse)
@@ -34,12 +36,7 @@ async def dashboard(request: Request) -> HTMLResponse:
 
 @router.get("/ui/groups", response_class=HTMLResponse)
 async def groups_partial(request: Request, q: str = "") -> HTMLResponse:
-    context = _context(request)
-    groups = context["groups"]
-    if q:
-        groups = [group for group in groups if q.lower() in group.title.lower()]
-    context["groups"] = groups
-    context["query"] = q
+    context = _context(request, group_query=q)
     return templates.TemplateResponse(request, "partials/groups.html", context)
 
 
@@ -76,6 +73,7 @@ async def update_group(
     max_messages: Annotated[int, Form()] = 200,
     max_tokens: Annotated[int, Form()] = 8000,
     custom_prompt: Annotated[str, Form()] = "",
+    q: Annotated[str, Form()] = "",
 ) -> HTMLResponse:
     repo = request.app.state.repo
     group = next(group for group in repo.list_groups() if group.id == group_id)
@@ -93,7 +91,7 @@ async def update_group(
             custom_prompt=custom_prompt.strip() or None,
         )
     )
-    context = _context(request)
+    context = _context(request, group_query=q)
     response = templates.TemplateResponse(request, "partials/groups.html", context)
     response.headers["HX-Trigger"] = "tg-toast"
     return response
@@ -171,7 +169,7 @@ async def run_now(request: Request) -> HTMLResponse:
     return response
 
 
-def _context(request: Request) -> dict[str, Any]:
+def _context(request: Request, group_query: str = "") -> dict[str, Any]:
     repo = request.app.state.repo
     config = request.app.state.config
     secrets = request.app.state.secrets
@@ -180,11 +178,18 @@ def _context(request: Request) -> dict[str, Any]:
     runs = _run_summaries(repo)
     daily_budget = float(cost_overrides.get("daily_budget_usd", config.cost.daily_budget_usd))
     daily_cost = repo.daily_cost()
+    group_view = _group_view(repo.list_groups(), group_query)
     return {
         "request": request,
         "config": config,
         "secrets": secrets,
-        "groups": repo.list_groups(),
+        "groups": group_view["groups"],
+        "group_query": group_view["query"],
+        "group_total": group_view["total"],
+        "group_match_count": group_view["match_count"],
+        "group_visible_count": group_view["visible_count"],
+        "group_limit": group_view["limit"],
+        "group_has_more": group_view["has_more"],
         "categories": list(Category),
         "llm_settings": {
             "map_model": llm_overrides.get("map_model", config.llm.map_model),
@@ -207,6 +212,40 @@ def _context(request: Request) -> dict[str, Any]:
             "llm": secrets.is_configured("llm_api_key", "llm_base_url"),
             "web_auth": secrets.is_configured("web_auth_user", "web_auth_pass"),
         },
+    }
+
+
+def _group_view(groups: list[GroupConfig], query: str) -> dict[str, Any]:
+    normalized = query.strip().lower()
+    sorted_groups = sorted(
+        groups,
+        key=lambda group: (
+            not group.enabled,
+            -group.unread_count,
+            group.title.lower(),
+        ),
+    )
+    if normalized:
+        matched = [
+            group
+            for group in sorted_groups
+            if normalized in group.title.lower()
+            or normalized in str(group.tg_chat_id)
+            or normalized in group.dialog_type.lower()
+        ]
+        limit = GROUP_SEARCH_LIMIT
+    else:
+        matched = sorted_groups
+        limit = GROUP_PREVIEW_LIMIT
+    visible = matched[:limit]
+    return {
+        "groups": visible,
+        "query": query,
+        "total": len(groups),
+        "match_count": len(matched),
+        "visible_count": len(visible),
+        "limit": limit,
+        "has_more": len(matched) > len(visible),
     }
 
 
