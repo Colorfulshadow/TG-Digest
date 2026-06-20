@@ -1,0 +1,17 @@
+.env
+.git
+.gitignore
+.mypy_cache
+.pytest_cache
+.ruff_cache
+.venv
+venv
+data
+*.log
+*.session
+*.session-journal
+__pycache__
+*.pyc
+dist
+build
+*.egg-info

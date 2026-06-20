@@ -1,0 +1,28 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data/session:/app/data/session
+      - ./data/db:/app/data/db
+      - ./data/reports:/app/data/reports
+      - ./data/logs:/app/data/logs
+      - ./config:/app/config
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8080/healthz', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
