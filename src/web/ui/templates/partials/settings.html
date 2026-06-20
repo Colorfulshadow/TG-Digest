@@ -1,0 +1,34 @@
+<div id="settings-panel" class="rounded-md border border-stone-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+  <div class="mb-4">
+    <p class="text-sm text-slate-500 dark:text-slate-400">LLM 与预算</p>
+    <h2 class="mt-1 text-xl font-semibold">非密钥配置</h2>
+  </div>
+  <form hx-post="/ui/settings" hx-target="#settings-panel" hx-swap="outerHTML" class="space-y-3">
+    <label class="block text-sm">
+      <span class="mb-1 block text-slate-500 dark:text-slate-400">Map 模型</span>
+      <input name="map_model" value="{{ llm_settings.map_model }}" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
+    </label>
+    <label class="block text-sm">
+      <span class="mb-1 block text-slate-500 dark:text-slate-400">Reduce 模型</span>
+      <input name="reduce_model" value="{{ llm_settings.reduce_model }}" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
+    </label>
+    <div class="grid grid-cols-3 gap-3">
+      <label class="text-sm">
+        <span class="mb-1 block text-slate-500 dark:text-slate-400">并发</span>
+        <input type="number" name="max_concurrency" value="{{ llm_settings.max_concurrency }}" min="1" max="20" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
+      </label>
+      <label class="text-sm">
+        <span class="mb-1 block text-slate-500 dark:text-slate-400">日预算</span>
+        <input type="number" step="0.01" name="daily_budget_usd" value="{{ cost_settings.daily_budget_usd }}" min="0" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
+      </label>
+      <label class="text-sm">
+        <span class="mb-1 block text-slate-500 dark:text-slate-400">预警</span>
+        <input type="number" step="0.05" name="warn_ratio" value="{{ cost_settings.warn_ratio }}" min="0" max="1" class="w-full rounded-md border border-stone-300 px-3 py-2 dark:border-slate-700 dark:bg-slate-950" />
+      </label>
+    </div>
+    <button class="inline-flex items-center gap-2 rounded-md bg-mint px-3 py-2 text-sm font-semibold text-white hover:bg-teal-800">
+      <i data-lucide="save" class="h-4 w-4"></i>
+      保存配置
+    </button>
+  </form>
+</div>

@@ -6,6 +6,7 @@ from src.config.settings import AppConfig, SecretSettings, get_app_config, get_s
 from src.store.db import create_db_engine, init_db
 from src.store.repositories import Repository
 from src.web.report_view import router as report_router
+from src.web.ui.routes import router as ui_router
 
 
 def create_app(
@@ -24,6 +25,7 @@ def create_app(
     app.state.config = app_config
     app.state.secrets = secret_settings
     app.state.repo = repository
+    app.include_router(ui_router)
     app.include_router(report_router)
 
     @app.get("/healthz")

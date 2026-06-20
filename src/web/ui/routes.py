@@ -1,0 +1,253 @@
+from __future__ import annotations
+
+from datetime import date
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse
+from fastapi.templating import Jinja2Templates
+
+from src.config.group_config import GroupConfigStore
+from src.core.models import (
+    Category,
+    DailyReport,
+    DialogInfo,
+    GroupConfig,
+    ReportItem,
+    RunStatus,
+    Usage,
+)
+
+router = APIRouter()
+templates = Jinja2Templates(directory=str(Path("src/web/ui/templates")))
+
+
+@router.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(
+        request,
+        "dashboard.html",
+        _context(request),
+    )
+
+
+@router.get("/ui/groups", response_class=HTMLResponse)
+async def groups_partial(request: Request, q: str = "") -> HTMLResponse:
+    context = _context(request)
+    groups = context["groups"]
+    if q:
+        groups = [group for group in groups if q.lower() in group.title.lower()]
+    context["groups"] = groups
+    context["query"] = q
+    return templates.TemplateResponse(request, "partials/groups.html", context)
+
+
+@router.post("/ui/dialogs/sync", response_class=HTMLResponse)
+async def sync_dialogs(request: Request) -> HTMLResponse:
+    repo = request.app.state.repo
+    config = request.app.state.config
+    source = getattr(request.app.state, "source", None)
+    if source is not None:
+        dialogs = await source.list_dialogs()
+    else:
+        dialogs = _demo_dialogs()
+    store = GroupConfigStore(
+        repo,
+        default_max_messages=config.limits.default_max_messages,
+        default_max_tokens=config.limits.default_max_tokens,
+    )
+    store.sync_dialogs(dialogs)
+    context = _context(request)
+    response = templates.TemplateResponse(request, "partials/groups.html", context)
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
+@router.post("/ui/groups/{group_id}", response_class=HTMLResponse)
+async def update_group(
+    request: Request,
+    group_id: int,
+    enabled: Annotated[str | None, Form()] = None,
+    category: Annotated[Category, Form()] = Category.GENERIC,
+    max_messages: Annotated[int, Form()] = 200,
+    max_tokens: Annotated[int, Form()] = 8000,
+    custom_prompt: Annotated[str, Form()] = "",
+) -> HTMLResponse:
+    repo = request.app.state.repo
+    group = next(group for group in repo.list_groups() if group.id == group_id)
+    repo.upsert_group(
+        GroupConfig(
+            id=group.id,
+            tg_chat_id=group.tg_chat_id,
+            title=group.title,
+            dialog_type=group.dialog_type,
+            unread_count=group.unread_count,
+            enabled=enabled == "on",
+            category=category,
+            max_messages=max_messages,
+            max_tokens=max_tokens,
+            custom_prompt=custom_prompt.strip() or None,
+        )
+    )
+    context = _context(request)
+    response = templates.TemplateResponse(request, "partials/groups.html", context)
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
+@router.get("/ui/settings", response_class=HTMLResponse)
+async def settings_partial(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "partials/settings.html", _context(request))
+
+
+@router.post("/ui/settings", response_class=HTMLResponse)
+async def update_settings(
+    request: Request,
+    map_model: Annotated[str, Form()],
+    reduce_model: Annotated[str, Form()],
+    max_concurrency: Annotated[int, Form()],
+    daily_budget_usd: Annotated[float, Form()],
+    warn_ratio: Annotated[float, Form()],
+) -> HTMLResponse:
+    repo = request.app.state.repo
+    repo.set_setting(
+        "llm",
+        {
+            "map_model": map_model.strip(),
+            "reduce_model": reduce_model.strip(),
+            "max_concurrency": max_concurrency,
+        },
+    )
+    repo.set_setting(
+        "cost",
+        {
+            "daily_budget_usd": daily_budget_usd,
+            "warn_ratio": warn_ratio,
+        },
+    )
+    response = templates.TemplateResponse(request, "partials/settings.html", _context(request))
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
+@router.get("/ui/costs", response_class=HTMLResponse)
+async def costs_partial(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "partials/costs.html", _context(request))
+
+
+@router.get("/ui/reports", response_class=HTMLResponse)
+async def reports_partial(request: Request, q: str = "") -> HTMLResponse:
+    context = _context(request)
+    context["reports"] = request.app.state.repo.list_reports(query=q or None)
+    context["report_query"] = q
+    return templates.TemplateResponse(request, "partials/reports.html", context)
+
+
+@router.get("/ui/status", response_class=HTMLResponse)
+async def status_partial(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "partials/status.html", _context(request))
+
+
+@router.post("/ui/run-now", response_class=HTMLResponse)
+async def run_now(request: Request) -> HTMLResponse:
+    repo = request.app.state.repo
+    orchestrator = getattr(request.app.state, "orchestrator", None)
+    if orchestrator is not None:
+        await orchestrator.run()
+    else:
+        run = repo.create_run()
+        report = _demo_report(run.id)
+        repo.save_usage(
+            run.id, "demo", "mock", Usage(prompt_tokens=120, completion_tokens=80, cost_usd=0.0)
+        )
+        record = repo.save_report(report)
+        repo.finish_run(run.id, RunStatus.SUCCESS, report_id=record.id)
+    response = templates.TemplateResponse(request, "partials/status.html", _context(request))
+    response.headers["HX-Trigger"] = "tg-toast"
+    return response
+
+
+def _context(request: Request) -> dict[str, Any]:
+    repo = request.app.state.repo
+    config = request.app.state.config
+    secrets = request.app.state.secrets
+    llm_overrides = repo.get_setting("llm")
+    cost_overrides = repo.get_setting("cost")
+    runs = _run_summaries(repo)
+    daily_budget = float(cost_overrides.get("daily_budget_usd", config.cost.daily_budget_usd))
+    daily_cost = repo.daily_cost()
+    return {
+        "request": request,
+        "config": config,
+        "secrets": secrets,
+        "groups": repo.list_groups(),
+        "categories": list(Category),
+        "llm_settings": {
+            "map_model": llm_overrides.get("map_model", config.llm.map_model),
+            "reduce_model": llm_overrides.get("reduce_model", config.llm.reduce_model),
+            "max_concurrency": llm_overrides.get("max_concurrency", config.llm.max_concurrency),
+        },
+        "cost_settings": {
+            "daily_budget_usd": daily_budget,
+            "warn_ratio": cost_overrides.get("warn_ratio", config.cost.warn_ratio),
+        },
+        "daily_cost": daily_cost,
+        "daily_budget": daily_budget,
+        "budget_percent": min(100, int((daily_cost / daily_budget) * 100)) if daily_budget else 0,
+        "runs": runs,
+        "latest_run": runs[0] if runs else None,
+        "reports": repo.list_reports(),
+        "secret_status": {
+            "telegram_user": secrets.is_configured("tg_api_id", "tg_api_hash", "tg_phone"),
+            "telegram_bot": secrets.is_configured("tg_bot_token", "tg_target_chat_id"),
+            "llm": secrets.is_configured("llm_api_key", "llm_base_url"),
+            "web_auth": secrets.is_configured("web_auth_user", "web_auth_pass"),
+        },
+    }
+
+
+def _run_summaries(repo) -> list[dict[str, Any]]:
+    rows = []
+    for run in repo.recent_runs(limit=20):
+        usages = repo.usage_for_run(run.id) if run.id is not None else []
+        rows.append(
+            {
+                "id": run.id,
+                "status": run.status,
+                "started_at": run.started_at,
+                "finished_at": run.finished_at,
+                "error": run.error,
+                "prompt_tokens": sum(item.prompt_tokens for item in usages),
+                "completion_tokens": sum(item.completion_tokens for item in usages),
+                "cost_usd": sum(item.cost_usd for item in usages),
+                "elapsed_ms": sum(item.elapsed_ms for item in usages),
+            }
+        )
+    return rows
+
+
+def _demo_dialogs() -> list[DialogInfo]:
+    return [
+        DialogInfo(tg_chat_id=-1001001, title="医学前沿", dialog_type="channel", unread_count=12),
+        DialogInfo(
+            tg_chat_id=-1002002, title="全球新闻速递", dialog_type="channel", unread_count=31
+        ),
+        DialogInfo(tg_chat_id=-1003003, title="项目群聊", dialog_type="group", unread_count=5),
+    ]
+
+
+def _demo_report(run_id: int | None) -> DailyReport:
+    item = ReportItem(
+        title="Demo digest generated",
+        summary="The local pipeline created a placeholder report without external credentials.",
+        importance=1,
+        category=Category.GENERIC,
+    )
+    return DailyReport(
+        report_date=date.today(),
+        title="TG-Digest Demo Report",
+        top_items=[item],
+        sections={"generic": [item]},
+        run_id=run_id,
+    )

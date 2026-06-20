@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}TG-Digest{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'media',
+        theme: {
+          extend: {
+            colors: {
+              ink: '#172033',
+              mint: '#0f766e',
+              coral: '#ef6f61'
+            }
+          }
+        }
+      }
+    </script>
+    <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+  </head>
+  <body
+    class="min-h-full bg-stone-50 text-ink antialiased dark:bg-slate-950 dark:text-slate-100"
+    x-data="{ toast: '', showToast(message='已保存') { this.toast = message; setTimeout(() => this.toast = '', 2200) } }"
+    hx-on:tg-toast.window="showToast()"
+  >
+    <div class="min-h-screen">
+      <header class="border-b border-stone-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-950/85">
+        <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
+          <a href="/" class="flex items-center gap-3">
+            <span class="grid h-10 w-10 place-items-center rounded-md bg-mint text-white">
+              <i data-lucide="newspaper" class="h-5 w-5"></i>
+            </span>
+            <span>
+              <span class="block text-lg font-semibold">TG-Digest</span>
+              <span class="block text-xs text-slate-500 dark:text-slate-400">Telegram morning brief</span>
+            </span>
+          </a>
+          <nav class="hidden items-center gap-2 text-sm text-slate-600 dark:text-slate-300 sm:flex">
+            <a class="rounded px-3 py-2 hover:bg-stone-100 dark:hover:bg-slate-900" href="#groups">群组</a>
+            <a class="rounded px-3 py-2 hover:bg-stone-100 dark:hover:bg-slate-900" href="#costs">成本</a>
+            <a class="rounded px-3 py-2 hover:bg-stone-100 dark:hover:bg-slate-900" href="#reports">报告</a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+
+    <div
+      x-show="toast"
+      x-transition
+      class="fixed bottom-5 right-5 rounded-md bg-ink px-4 py-3 text-sm font-medium text-white shadow-lg dark:bg-white dark:text-ink"
+      x-text="toast"
+    ></div>
+    <script>
+      lucide.createIcons();
+      document.body.addEventListener('htmx:afterSwap', () => lucide.createIcons());
+    </script>
+  </body>
+</html>

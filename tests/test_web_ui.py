@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+from fastapi.testclient import TestClient
+
+from src.config.settings import AppConfig, DatabaseConfig
+from src.store.db import create_db_engine, init_db
+from src.store.repositories import Repository
+from src.web.app import create_app
+
+
+def client_with_repo(tmp_path):
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'ui.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    repo = Repository(engine)
+    client = TestClient(create_app(app_config=config, repository=repo))
+    return client, repo
+
+
+def test_dashboard_loads_and_syncs_demo_dialogs(tmp_path):
+    client, repo = client_with_repo(tmp_path)
+
+    response = client.get("/")
+    sync = client.post("/ui/dialogs/sync")
+
+    assert response.status_code == 200
+    assert "TG-Digest" in response.text
+    assert sync.status_code == 200
+    assert len(repo.list_groups()) == 3
+
+
+def test_group_settings_update_from_ui(tmp_path):
+    client, repo = client_with_repo(tmp_path)
+    client.post("/ui/dialogs/sync")
+    group = repo.list_groups()[0]
+
+    response = client.post(
+        f"/ui/groups/{group.id}",
+        data={
+            "enabled": "on",
+            "category": "news",
+            "max_messages": "50",
+            "max_tokens": "4000",
+            "custom_prompt": "Focus",
+        },
+    )
+    updated = next(item for item in repo.list_groups() if item.id == group.id)
+
+    assert response.status_code == 200
+    assert updated.enabled is True
+    assert updated.category.value == "news"
+    assert updated.custom_prompt == "Focus"
+
+
+def test_run_now_creates_demo_report(tmp_path):
+    client, repo = client_with_repo(tmp_path)
+
+    response = client.post("/ui/run-now")
+
+    assert response.status_code == 200
+    assert repo.latest_report() is not None
