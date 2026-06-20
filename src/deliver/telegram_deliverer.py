@@ -3,7 +3,9 @@ from __future__ import annotations
 from typing import Any
 
 from telegram import Bot
+from telegram.request import HTTPXRequest
 
+from src.config.proxy import proxy_for
 from src.config.settings import SecretSettings
 from src.core.models import DailyReport
 from src.report.markdown_renderer import MarkdownReportRenderer
@@ -38,12 +40,18 @@ class TelegramDeliverer:
             raise MissingTelegramBotCredentialsError(
                 "TG_BOT_TOKEN and TG_TARGET_CHAT_ID must be configured in .env"
             )
-        bot = self.bot or Bot(token=token)
+        bot = self.bot or self._build_bot(token)
         text = self.renderer.render(report)
         if self.web_url:
             text = f"{text}\n\nFull report: {self.web_url}"
         for chunk in _chunks(text[: self.preview_chars], 3900):
             await bot.send_message(chat_id=chat_id, text=chunk, disable_web_page_preview=False)
+
+    def _build_bot(self, token: str) -> Bot:
+        proxy = proxy_for(self.secrets, "tg")
+        if proxy is None:
+            return Bot(token=token)
+        return Bot(token=token, request=HTTPXRequest(proxy=proxy.httpx_url))
 
 
 def _chunks(text: str, size: int) -> list[str]:

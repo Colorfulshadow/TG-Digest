@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+import src.deliver.telegram_deliverer as telegram_deliverer
 from src.config.settings import SecretSettings
 from src.core.models import Category, DailyReport, ReportItem
 from src.deliver.telegram_deliverer import TelegramDeliverer
@@ -73,3 +74,31 @@ async def test_telegram_deliverer_uses_injected_bot(monkeypatch):
     assert bot.sent
     assert bot.sent[0]["chat_id"] == "test-chat"
     assert "Daily" in bot.sent[0]["text"]
+
+
+@pytest.mark.asyncio
+async def test_telegram_deliverer_builds_bot_with_proxy(monkeypatch):
+    built: dict[str, object] = {}
+
+    class FakeRequest:
+        def __init__(self, *, proxy: str) -> None:
+            built["proxy"] = proxy
+
+    class ConstructedBot(FakeBot):
+        def __init__(self, *, token: str, request: FakeRequest) -> None:
+            super().__init__()
+            built["token"] = token
+            built["request"] = request
+
+    monkeypatch.setattr(telegram_deliverer, "HTTPXRequest", FakeRequest)
+    monkeypatch.setattr(telegram_deliverer, "Bot", ConstructedBot)
+    secrets = SecretSettings(
+        TG_BOT_TOKEN="test-token",
+        TG_TARGET_CHAT_ID="test-chat",
+        TG_PROXY_URL="socks://127.0.0.1:10808",
+    )
+
+    await TelegramDeliverer(secrets).deliver(sample_report())
+
+    assert built["token"] == "test-token"
+    assert built["proxy"] == "socks5://127.0.0.1:10808"
