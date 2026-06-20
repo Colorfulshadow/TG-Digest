@@ -32,7 +32,11 @@ def _read_code() -> str:
 
 
 def _read_password() -> str:
-    return getpass("Telegram 2FA password: ")
+    import sys
+
+    if sys.stdin.isatty():
+        return getpass("Telegram 2FA password: ")
+    return input("Telegram 2FA password: ")
 
 
 async def login() -> None:
@@ -61,6 +65,7 @@ async def login() -> None:
             log.info("Submitting Telegram login code for phone={}", mask(phone))
             await _with_timeout(client.sign_in(phone=phone, code=code), "code sign-in")
         except SessionPasswordNeededError:
+            log.warning("Telegram account requires 2FA password for phone={}", mask(phone))
             password = _read_password()
             await _with_timeout(client.sign_in(password=password), "2FA sign-in")
         log.info("Telegram login completed for phone={}", mask(phone))
