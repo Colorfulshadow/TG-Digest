@@ -1,0 +1,5 @@
+News-channel focus:
+- Deduplicate repeated events before ranking by importance.
+- Separate verified facts from commentary or opinion.
+- Prefer consequences, affected parties, timelines, and what changed since the last update.
+- Do not inflate minor breaking-news fragments.

@@ -1,0 +1,5 @@
+Medical-channel focus:
+- Keep professional terms, study names, guideline names, drug/device names, doses, and endpoints.
+- Call out new evidence, clinical guidelines, regulatory changes, and safety signals.
+- Mark uncertainty and avoid giving direct medical advice.
+- Deprioritize promotional copy unless it contains concrete new information.

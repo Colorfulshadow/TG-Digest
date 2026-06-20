@@ -216,3 +216,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# LLM
+AGENTS.md
+tg-digest-软件编写计划书.md
+
+# TG-Digest runtime and secrets
+.env
+data/
+*.session
+*.session-journal
+*.log
+
+# local virtual environments
+.venv/
+venv/
+
+# editor
+.idea/
+.vscode/

@@ -1,0 +1,5 @@
+Group-chat focus:
+- Extract messages that mention the configured username, ask the user a question, assign work, or require action.
+- Capture group decisions, deadlines, plans, pinned-style notices, and unresolved questions.
+- Ignore jokes, greetings, emoji-only chatter, and repeated acknowledgements.
+- Include "mentions_me": true for items directed at the configured username.

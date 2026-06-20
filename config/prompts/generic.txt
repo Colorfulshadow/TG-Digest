@@ -1,0 +1,4 @@
+Generic focus:
+- Produce a clean, scan-friendly digest of concrete updates and decisions.
+- Merge near-duplicate items.
+- Keep links to original Telegram messages where available.

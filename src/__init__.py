@@ -1,0 +1,1 @@
+"""TG-Digest application package."""

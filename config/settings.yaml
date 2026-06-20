@@ -1,0 +1,54 @@
+schedule:
+  cron: "30 6 * * *"
+  time_window_hours: 24
+  timezone: "Asia/Shanghai"
+  missed_run_grace_hours: 4
+
+web:
+  host: "0.0.0.0"
+  port: 8080
+  public_base_url: "http://localhost:8080"
+
+database:
+  url: "sqlite:///data/db/tg_digest.sqlite3"
+
+llm:
+  map_model: "deepseek-ai/DeepSeek-V3.2"
+  reduce_model: "deepseek-ai/DeepSeek-V3.2"
+  max_concurrency: 4
+  request_timeout_s: 120
+  enable_prompt_cache: true
+  temperature: 0.2
+
+filtering:
+  drop_stickers: true
+  drop_short_chatter: true
+  short_chatter_max_len: 6
+  expand_short_links: false
+
+report:
+  top_n: 5
+  renderers: ["html", "markdown", "json"]
+
+deliver:
+  enabled: ["web"]
+  telegram_preview_chars: 3000
+
+cost:
+  daily_budget_usd: 1.0
+  warn_ratio: 0.8
+  map_input_per_1k: 0.0
+  map_output_per_1k: 0.0
+  reduce_input_per_1k: 0.0
+  reduce_output_per_1k: 0.0
+
+limits:
+  default_max_messages: 200
+  default_max_tokens: 8000
+  fetch_pause_s: 1.0
+
+logging:
+  level: "INFO"
+  file: "data/logs/app.log"
+  retention: "7 days"
+  rotation: "10 MB"
