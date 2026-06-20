@@ -34,18 +34,25 @@ class Orchestrator:
         self.repository = repository
         self.config = config
 
-    async def run(self) -> DailyReport:
+    async def run(self, *, use_cursors: bool = True, advance_cursors: bool = True) -> DailyReport:
         run = self.repository.create_run()
-        log.info("Digest run started id={}", run.id)
+        log.info(
+            "Digest run started id={} use_cursors={} advance_cursors={}",
+            run.id,
+            use_cursors,
+            advance_cursors,
+        )
         try:
             self._assert_budget_available()
             groups = self.repository.enabled_groups()
             messages_by_group: dict[int, list[CleanMessage]] = {}
             for group in groups:
-                since_id = self.repository.cursor_for(group.id)
+                since_id = self.repository.cursor_for(group.id) if use_cursors else 0
                 try:
                     raw_messages = await self.source.fetch(group, since_id=since_id)
-                    self.repository.save_messages(group, raw_messages)
+                    self.repository.save_messages(
+                        group, raw_messages, advance_cursor=advance_cursors
+                    )
                     cleaned = self.filter_chain.apply(raw_messages)
                     messages_by_group[group.id or group.tg_chat_id] = cleaned[: group.max_messages]
                     log.info(

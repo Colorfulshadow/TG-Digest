@@ -88,7 +88,9 @@ class Repository:
             session.add(cursor)
             session.commit()
 
-    def save_messages(self, group: GroupConfig, messages: list[RawMessage]) -> int:
+    def save_messages(
+        self, group: GroupConfig, messages: list[RawMessage], *, advance_cursor: bool = True
+    ) -> int:
         saved = 0
         if group.id is None:
             return saved
@@ -114,7 +116,7 @@ class Repository:
                 )
                 saved += 1
             session.commit()
-        if messages:
+        if messages and advance_cursor:
             self.update_cursor(group.id, max(message.tg_msg_id for message in messages))
         return saved
 

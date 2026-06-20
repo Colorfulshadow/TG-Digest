@@ -162,9 +162,11 @@ def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypat
         def __init__(self) -> None:
             self.source = object()
             self.ran = False
+            self.run_kwargs = None
 
-        async def run(self) -> None:
+        async def run(self, **kwargs) -> None:
             self.ran = True
+            self.run_kwargs = kwargs
 
     built = FakeOrchestrator()
 
@@ -191,4 +193,5 @@ def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypat
 
     assert response.status_code == 200
     assert built.ran is True
+    assert built.run_kwargs == {"use_cursors": False, "advance_cursors": False}
     assert repo.latest_report() is None

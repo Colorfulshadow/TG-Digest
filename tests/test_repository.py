@@ -80,3 +80,23 @@ def test_dialog_sync_preserves_existing_group_settings(tmp_path):
     assert synced.custom_prompt == "Keep this"
     assert synced.max_messages == 50
     assert synced.max_tokens == 4000
+
+
+def test_save_messages_can_skip_cursor_advance(tmp_path):
+    repo = make_repo(tmp_path)
+    group = repo.upsert_group(
+        GroupConfig(
+            tg_chat_id=-1001,
+            title="News",
+            category=Category.NEWS,
+            enabled=True,
+        )
+    )
+
+    repo.save_messages(
+        group,
+        [RawMessage(tg_chat_id=-1001, tg_msg_id=10, text="a", ts=datetime.now(UTC))],
+        advance_cursor=False,
+    )
+
+    assert repo.cursor_for(group.id) == 0

@@ -237,7 +237,7 @@ async def run_now(request: Request) -> HTMLResponse:
         request.app.state.orchestrator = orchestrator
         request.app.state.source = orchestrator.source
     if orchestrator is not None:
-        await orchestrator.run()
+        await orchestrator.run(use_cursors=False, advance_cursors=False)
     else:
         run = repo.create_run()
         report = _demo_report(run.id)
