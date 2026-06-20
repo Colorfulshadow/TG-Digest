@@ -12,9 +12,13 @@ class MarkdownReportRenderer:
             "",
             f"Generated: {report.generated_at.isoformat()}",
             "",
-            "## 今日必读",
-            "",
         ]
+        if report.personal_items:
+            lines.extend(["## 与我相关", ""])
+            for index, item in enumerate(report.personal_items, start=1):
+                lines.extend(_item_lines(item, prefix=f"{index}. "))
+            lines.append("")
+        lines.extend(["## 今日必读", ""])
         if report.top_items:
             for index, item in enumerate(report.top_items, start=1):
                 lines.extend(_item_lines(item, prefix=f"{index}. "))

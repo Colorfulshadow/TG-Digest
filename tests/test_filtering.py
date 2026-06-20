@@ -34,3 +34,28 @@ def test_filter_chain_drops_noise_deduplicates_and_marks_links():
     assert len(messages) == 1
     assert messages[0].tg_msg_id == 2
     assert messages[0].meta["short_links"] == ["https://t.co/a"]
+
+
+def test_link_filter_includes_webpage_preview_url():
+    messages = LinkFilter().apply(
+        [
+            raw(
+                1,
+                "preview",
+                webpage={"url": "https://example.com/article", "title": "Article"},
+            )
+        ]
+    )
+
+    assert messages[0].meta["urls"] == ["https://example.com/article"]
+
+
+def test_dedup_keeps_distinct_media_messages_with_empty_text():
+    messages = FilterChain([NoiseFilter(), DedupFilter()]).apply(
+        [
+            raw(10, "", has_media=True, media_kind="image"),
+            raw(11, "", has_media=True, media_kind="image"),
+        ]
+    )
+
+    assert [message.tg_msg_id for message in messages] == [10, 11]

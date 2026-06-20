@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from telethon import TelegramClient, utils
 from telethon.errors import FloodWaitError
@@ -31,6 +32,8 @@ class TelegramSource:
         session_path: Path | str = "data/session/tg_digest",
         time_window_hours: int = 24,
         fetch_pause_s: float = 1.0,
+        media_dir: Path | str = "data/media",
+        download_images: bool = True,
     ) -> None:
         self.secrets = secrets
         self.client = client
@@ -38,6 +41,8 @@ class TelegramSource:
         self.time_window_hours = time_window_hours
         self.fetch_pause_s = fetch_pause_s
         self.identity: dict[str, Any] | None = None
+        self.media_dir = Path(media_dir)
+        self.download_images = download_images
 
     async def get_identity(self) -> dict[str, Any]:
         async with self._client() as client:
@@ -110,6 +115,7 @@ class TelegramSource:
             sender_id = getattr(message, "sender_id", None)
             is_from_self = bool(sender_id and sender_id == identity.get("id"))
             mentions_me = self._mentions_identity(message, text, identity) or is_from_self
+            media_meta = await self._media_meta(client, message, group, msg_id)
             messages.append(
                 RawMessage(
                     group_id=group.id,
@@ -124,6 +130,7 @@ class TelegramSource:
                         "sender_id": sender_id,
                         "is_from_self": is_from_self,
                         "mentions_me": mentions_me,
+                        **media_meta,
                     },
                 )
             )
@@ -216,6 +223,63 @@ class TelegramSource:
         if username and f"@{username}" in text.lower():
             return True
         return False
+
+    async def _media_meta(
+        self, client: Any, message: Any, group: GroupConfig, msg_id: int
+    ) -> dict[str, Any]:
+        meta: dict[str, Any] = {}
+        media = getattr(message, "media", None)
+        if media is None:
+            return meta
+        grouped_id = getattr(message, "grouped_id", None)
+        if grouped_id is not None:
+            meta["grouped_id"] = str(grouped_id)
+        kind = self._media_kind(message)
+        meta["media_kind"] = kind
+        webpage = getattr(media, "webpage", None)
+        if webpage is not None:
+            meta["webpage"] = {
+                "url": str(getattr(webpage, "url", "") or ""),
+                "title": str(getattr(webpage, "title", "") or ""),
+                "description": str(getattr(webpage, "description", "") or ""),
+            }
+        if kind != "image" or not self.download_images or not hasattr(client, "download_media"):
+            return meta
+        try:
+            self.media_dir.mkdir(parents=True, exist_ok=True)
+            suffix = ".jpg"
+            path = (
+                self.media_dir
+                / f"{group.id or abs(group.tg_chat_id)}-{msg_id}-{uuid4().hex[:8]}{suffix}"
+            )
+            downloaded = await client.download_media(message, file=str(path))
+            if downloaded:
+                meta["media_path"] = str(downloaded)
+        except Exception as exc:
+            log.warning(
+                "Telegram media download failed group={} msg_id={} error={}",
+                group.title,
+                msg_id,
+                exc,
+            )
+        return meta
+
+    @staticmethod
+    def _media_kind(message: Any) -> str:
+        if getattr(message, "photo", None) is not None:
+            return "image"
+        if getattr(message, "video", None) is not None:
+            return "video"
+        document = getattr(message, "document", None)
+        mime_type = str(getattr(document, "mime_type", "") or "")
+        if mime_type.startswith("image/"):
+            return "image"
+        if mime_type.startswith("video/"):
+            return "video"
+        media = getattr(message, "media", None)
+        if getattr(media, "webpage", None) is not None:
+            return "webpage"
+        return "media"
 
     @staticmethod
     def _message_link(tg_chat_id: int, message: Any) -> str | None:

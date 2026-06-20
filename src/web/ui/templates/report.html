@@ -61,8 +61,8 @@
           </div>
           <div class="grid grid-cols-3 gap-2 text-center text-xs sm:w-72">
             <div class="rounded border border-stone-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
-              <span class="block text-slate-500 dark:text-slate-400">必读</span>
-              <span class="mt-1 block text-lg font-semibold">{{ report.top_items|length }}</span>
+              <span class="block text-slate-500 dark:text-slate-400">与我相关</span>
+              <span class="mt-1 block text-lg font-semibold">{{ report.personal_items|length }}</span>
             </div>
             <div class="rounded border border-stone-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
               <span class="block text-slate-500 dark:text-slate-400">分类</span>
@@ -75,6 +75,20 @@
           </div>
         </div>
       </header>
+
+      {% if report.personal_items %}
+        <section class="mb-6">
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="text-lg font-semibold">与我相关</h2>
+            <span class="text-xs text-slate-500 dark:text-slate-400">直接提到你、由你发送，或可能需要你跟进</span>
+          </div>
+          <div class="grid gap-3">
+            {% for item in report.personal_items %}
+              {{ item_card(item, 'me-' ~ loop.index0, False) }}
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
 
       <section class="mb-6">
         <div class="mb-3 flex items-center justify-between">

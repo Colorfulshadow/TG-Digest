@@ -16,7 +16,7 @@ class DedupFilter:
         result: list[CleanMessage] = []
         for message in messages:
             clean = _to_clean(message)
-            fingerprint = self.fingerprint(clean.text)
+            fingerprint = self.fingerprint(clean)
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
@@ -24,9 +24,22 @@ class DedupFilter:
         return result
 
     @staticmethod
-    def fingerprint(text: str) -> str:
+    def fingerprint(message: CleanMessage | str) -> str:
+        if isinstance(message, str):
+            text = message
+            media_key = ""
+        else:
+            text = message.text
+            media_kind = message.meta.get("media_kind")
+            media_key = (
+                f"{message.tg_chat_id}:{message.tg_msg_id}:{media_kind}"
+                if media_kind in {"image", "video"}
+                else ""
+            )
         normalized = URL_RE.sub("", text.lower())
         normalized = SPACE_RE.sub(" ", normalized).strip()
+        if media_key:
+            normalized = f"{media_key}:{normalized}"
         return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 

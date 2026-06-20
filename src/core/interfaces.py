@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
 from src.core.models import (
     CleanMessage,
@@ -25,7 +25,7 @@ class Filter(Protocol):
 
 
 class LLMClient(Protocol):
-    async def complete(self, messages: list[dict[str, str]], model: str, **opts) -> LLMResult: ...
+    async def complete(self, messages: list[dict[str, Any]], model: str, **opts) -> LLMResult: ...
 
 
 class SummarizerProtocol(Protocol):

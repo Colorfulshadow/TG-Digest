@@ -45,6 +45,9 @@ class NoiseFilter:
 
     def _is_noise(self, message: CleanMessage) -> bool:
         text = message.text.strip()
+        media_kind = message.meta.get("media_kind")
+        if not text and media_kind in {"image", "video", "webpage"}:
+            return False
         if not text and self.drop_stickers and message.meta.get("has_media"):
             return True
         if not text:

@@ -31,7 +31,7 @@ class LiteLLMClient:
         apply_http_proxy_env(proxy_for(secrets, "llm"))
 
     @retry(wait=wait_exponential(multiplier=1, min=1, max=20), stop=stop_after_attempt(3))
-    async def complete(self, messages: list[dict[str, str]], model: str, **opts: Any) -> LLMResult:
+    async def complete(self, messages: list[dict[str, Any]], model: str, **opts: Any) -> LLMResult:
         api_key = self.secrets.reveal("llm_api_key")
         base_url = self.secrets.reveal("llm_base_url")
         if not api_key or not base_url:

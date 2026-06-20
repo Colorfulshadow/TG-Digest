@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
 from src.core.models import Category, GroupConfig, Usage
@@ -11,13 +12,13 @@ from src.web.app import create_app
 
 def empty_secrets() -> SecretSettings:
     return SecretSettings(
-        TG_API_ID="",
-        TG_API_HASH="",
-        TG_PHONE="",
-        TG_BOT_TOKEN="",
-        TG_TARGET_CHAT_ID="",
-        LLM_API_KEY="",
-        LLM_BASE_URL="",
+        TG_API_ID=SecretStr(""),
+        TG_API_HASH=SecretStr(""),
+        TG_PHONE=SecretStr(""),
+        TG_BOT_TOKEN=SecretStr(""),
+        TG_TARGET_CHAT_ID=SecretStr(""),
+        LLM_API_KEY=SecretStr(""),
+        LLM_BASE_URL=SecretStr(""),
     )
 
 
@@ -150,11 +151,11 @@ def test_cost_panel_estimates_legacy_zero_cost_usage(tmp_path):
 
 def test_credentials_panel_is_write_only(tmp_path):
     secrets = SecretSettings(
-        TG_API_ID="123",
-        TG_API_HASH="hash-value",
-        TG_PHONE="+100",
-        LLM_API_KEY="secret-key",
-        LLM_BASE_URL="https://example.test/v1",
+        TG_API_ID=SecretStr("123"),
+        TG_API_HASH=SecretStr("hash-value"),
+        TG_PHONE=SecretStr("+100"),
+        LLM_API_KEY=SecretStr("secret-key"),
+        LLM_BASE_URL=SecretStr("https://example.test/v1"),
     )
     config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'creds.sqlite3'}"))
     engine = create_db_engine(config.database.url)
@@ -177,7 +178,7 @@ def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypat
         def __init__(self) -> None:
             self.source = object()
             self.ran = False
-            self.run_kwargs = None
+            self.run_kwargs: dict[str, bool] | None = None
 
         async def run(self, **kwargs) -> None:
             self.ran = True
@@ -192,11 +193,11 @@ def test_run_now_builds_real_pipeline_when_credentials_exist(tmp_path, monkeypat
 
     monkeypatch.setattr(routes, "build_orchestrator", fake_build_orchestrator)
     secrets = SecretSettings(
-        TG_API_ID="123",
-        TG_API_HASH="hash",
-        TG_PHONE="+100",
-        LLM_API_KEY="key",
-        LLM_BASE_URL="https://example.test/v1",
+        TG_API_ID=SecretStr("123"),
+        TG_API_HASH=SecretStr("hash"),
+        TG_PHONE=SecretStr("+100"),
+        LLM_API_KEY=SecretStr("key"),
+        LLM_BASE_URL=SecretStr("https://example.test/v1"),
     )
     config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'real.sqlite3'}"))
     engine = create_db_engine(config.database.url)
@@ -216,7 +217,7 @@ def test_run_window_replays_time_window_without_advancing_cursor(tmp_path, monke
     class FakeOrchestrator:
         def __init__(self) -> None:
             self.source = object()
-            self.run_kwargs = None
+            self.run_kwargs: dict[str, bool] | None = None
 
         async def run(self, **kwargs) -> None:
             self.run_kwargs = kwargs
@@ -230,11 +231,11 @@ def test_run_window_replays_time_window_without_advancing_cursor(tmp_path, monke
 
     monkeypatch.setattr(routes, "build_orchestrator", fake_build_orchestrator)
     secrets = SecretSettings(
-        TG_API_ID="123",
-        TG_API_HASH="hash",
-        TG_PHONE="+100",
-        LLM_API_KEY="key",
-        LLM_BASE_URL="https://example.test/v1",
+        TG_API_ID=SecretStr("123"),
+        TG_API_HASH=SecretStr("hash"),
+        TG_PHONE=SecretStr("+100"),
+        LLM_API_KEY=SecretStr("key"),
+        LLM_BASE_URL=SecretStr("https://example.test/v1"),
     )
     config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'window.sqlite3'}"))
     engine = create_db_engine(config.database.url)

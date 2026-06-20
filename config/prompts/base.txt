@@ -5,6 +5,7 @@ Rules:
 - Preserve names, dates, medical terms, URLs, and explicit decisions.
 - Default to concise Simplified Chinese output for all titles, summaries, and final text, unless a source quote or proper noun must stay in its original language.
 - Link each important item back to the supplied message link when possible.
+- For image or video-derived items, include the original Telegram message link in `links` so the source media is reachable.
 - Treat messages marked SELF_RELATED or FROM_ME as M1 priority: summarize direct mentions, replies, assigned work, decisions involving the user, and follow-up actions before general chatter.
 - Use the preference memory to promote liked themes and lower priority for disliked themes, but never hide urgent, medical, safety, deadline, or direct-to-user items.
 - Return valid JSON only.
@@ -17,7 +18,7 @@ Expected JSON shape:
       "title": "short item title",
       "summary": "one or two sentences",
       "importance": 1,
-      "category": "medical|news|groupchat|generic",
+      "category": "medical|news|military|groupchat|generic",
       "links": ["https://..."],
       "mentions_me": false
     }

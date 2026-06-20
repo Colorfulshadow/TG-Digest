@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, cast
 
 from src.config.settings import AppConfig
@@ -17,6 +18,8 @@ from src.core.models import (
     ReportItem,
     Usage,
 )
+from src.enrichment.links import enrich_link_contexts
+from src.enrichment.media import analyze_contact_sheet, build_contact_sheet, fallback_media_context
 from src.llm.prompts import PromptRegistry
 from src.llm.usage import combine_usage
 
@@ -50,6 +53,14 @@ class Summarizer:
                 if not messages:
                     return GroupSummary(group=group, headline="No new messages", bullets=[])
                 try:
+                    media_usage = Usage()
+                    if self.app_config.media.fetch_link_context:
+                        messages = await enrich_link_contexts(
+                            messages,
+                            max_links=self.app_config.media.max_links_per_group,
+                            max_chars=self.app_config.media.link_context_chars,
+                        )
+                    media_context, media_usage = await self._media_context(group, messages)
                     log.info(
                         "Group summary started title={} messages={}",
                         group.title,
@@ -61,17 +72,19 @@ class Summarizer:
                         username=self.username,
                         time_window=f"{self.app_config.schedule.time_window_hours}h",
                         preferences=self.preferences,
+                        media_context=media_context,
                     )
                     result = await self.llm_client.complete(
                         prompt, self.app_config.llm.map_model, stage="map"
                     )
-                    summary = self._parse_group_summary(group, result.text, result.usage)
+                    usage = combine_usage([media_usage, result.usage])
+                    summary = self._parse_group_summary(group, result.text, usage)
                     log.info(
                         "Group summary completed title={} bullets={} tokens={} cost={:.6f}",
                         group.title,
                         len(summary.bullets),
-                        result.usage.total_tokens,
-                        result.usage.cost_usd,
+                        usage.total_tokens,
+                        usage.cost_usd,
                     )
                     return summary
                 except Exception as exc:
@@ -91,6 +104,38 @@ class Summarizer:
                     )
 
         return await asyncio.gather(*(summarize_group(group) for group in groups))
+
+    async def _media_context(
+        self, group: GroupConfig, messages: list[CleanMessage]
+    ) -> tuple[str, Usage]:
+        fallback = fallback_media_context(messages)
+        sheet_path = build_contact_sheet(
+            messages,
+            Path(self.app_config.media.media_dir) / "contact_sheets",
+        )
+        if sheet_path is None:
+            return fallback, Usage()
+        try:
+            analysis, usage = await analyze_contact_sheet(
+                llm_client=self.llm_client,
+                model=self.app_config.llm.map_model,
+                sheet_path=sheet_path,
+                messages=messages,
+            )
+            log.info("Media analysis completed group={} sheet={}", group.title, sheet_path)
+            context = "\n".join(
+                item
+                for item in [
+                    f"图片合集分析:\n{analysis}",
+                    fallback,
+                    f"contact_sheet={sheet_path}",
+                ]
+                if item
+            )
+            return context, usage
+        except Exception as exc:
+            log.warning("Media analysis skipped group={} error={}", group.title, exc)
+            return fallback, Usage()
 
     async def reduce(self, summaries: list[GroupSummary]) -> DailyReport:
         if not _has_reportable_content(summaries):
@@ -169,8 +214,13 @@ class Summarizer:
             sections = _sections_from_summaries(summaries)
         if not top_items:
             top_items = _top_items_from_sections(sections, self.app_config.report.top_n)
+        personal_items = _personal_items(top_items, sections, self.app_config.report.top_n)
+        top_items = [item for item in top_items if not item.mentions_me][
+            : self.app_config.report.top_n
+        ]
         return DailyReport(
             title=str(data.get("title") or "TG-Digest 每日简报"),
+            personal_items=personal_items,
             top_items=top_items,
             sections=sections,
             group_summaries=summaries,
@@ -179,9 +229,15 @@ class Summarizer:
 
     def _fallback_report(self, summaries: list[GroupSummary]) -> DailyReport:
         sections = _sections_from_summaries(summaries)
+        personal_items = _personal_items([], sections, self.app_config.report.top_n)
         return DailyReport(
             title="TG-Digest 每日简报",
-            top_items=_top_items_from_sections(sections, self.app_config.report.top_n),
+            personal_items=personal_items,
+            top_items=[
+                item
+                for item in _top_items_from_sections(sections, self.app_config.report.top_n)
+                if not item.mentions_me
+            ][: self.app_config.report.top_n],
             sections=sections,
             group_summaries=summaries,
             usage=combine_usage([summary.usage for summary in summaries]),
@@ -272,6 +328,24 @@ def _sections_from_summaries(summaries: list[GroupSummary]) -> dict[str, list[Re
 def _top_items_from_sections(sections: dict[str, list[ReportItem]], top_n: int) -> list[ReportItem]:
     items = [item for section_items in sections.values() for item in section_items]
     return sorted(items, key=lambda item: item.importance)[:top_n]
+
+
+def _personal_items(
+    top_items: list[ReportItem], sections: dict[str, list[ReportItem]], limit: int
+) -> list[ReportItem]:
+    seen: set[tuple[str, str]] = set()
+    result: list[ReportItem] = []
+    for item in [*top_items, *(item for items in sections.values() for item in items)]:
+        if not item.mentions_me:
+            continue
+        key = (item.title, item.summary)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(item)
+        if len(result) >= limit:
+            break
+    return result
 
 
 def _has_reportable_content(summaries: list[GroupSummary]) -> bool:

@@ -18,6 +18,10 @@ class LinkFilter:
         for message in messages:
             clean = _to_clean(message)
             urls = URL_RE.findall(clean.text)
+            webpage = clean.meta.get("webpage") or {}
+            webpage_url = str(webpage.get("url") or "")
+            if webpage_url and webpage_url not in urls:
+                urls.append(webpage_url)
             short_links = [url for url in urls if any(host in url for host in SHORT_HOSTS)]
             meta = dict(clean.meta)
             if urls:

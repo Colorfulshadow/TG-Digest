@@ -80,6 +80,8 @@ def build_source(config: AppConfig, secrets: SecretSettings) -> TelegramSource:
         secrets,
         time_window_hours=config.schedule.time_window_hours,
         fetch_pause_s=config.limits.fetch_pause_s,
+        media_dir=config.media.media_dir,
+        download_images=config.media.download_images,
     )
 
 

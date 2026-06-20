@@ -12,12 +12,18 @@ from src.summarize.summarizer import Summarizer
 
 
 class FakeLLM:
-    def __init__(self, fail_map: bool = False, malformed_reduce: bool = False) -> None:
-        self.calls: list[tuple[str, list[dict[str, str]]]] = []
+    def __init__(
+        self,
+        fail_map: bool = False,
+        malformed_reduce: bool = False,
+        mentions_reduce: bool = False,
+    ) -> None:
+        self.calls: list[tuple[str, list[dict]]] = []
         self.fail_map = fail_map
         self.malformed_reduce = malformed_reduce
+        self.mentions_reduce = mentions_reduce
 
-    async def complete(self, messages: list[dict[str, str]], model: str, **opts) -> LLMResult:
+    async def complete(self, messages: list[dict], model: str, **opts) -> LLMResult:
         self.calls.append((model, messages))
         if opts.get("stage") == "map":
             if self.fail_map:
@@ -47,6 +53,49 @@ class FakeLLM:
                         "title": "Daily",
                         "top_items": [{"unexpected": "shape"}],
                         "sections": {"news": [{"unexpected": "shape"}]},
+                    }
+                ),
+                usage=Usage(prompt_tokens=3, completion_tokens=2, cost_usd=0.01),
+            )
+        if self.mentions_reduce:
+            return LLMResult(
+                text=json.dumps(
+                    {
+                        "title": "Daily",
+                        "top_items": [
+                            {
+                                "title": "Ask me",
+                                "summary": "Needs my follow-up",
+                                "importance": 1,
+                                "category": "groupchat",
+                                "mentions_me": True,
+                            },
+                            {
+                                "title": "General",
+                                "summary": "General news",
+                                "importance": 2,
+                                "category": "news",
+                            },
+                        ],
+                        "sections": {
+                            "groupchat": [
+                                {
+                                    "title": "Ask me",
+                                    "summary": "Needs my follow-up",
+                                    "importance": 1,
+                                    "category": "groupchat",
+                                    "mentions_me": True,
+                                }
+                            ],
+                            "news": [
+                                {
+                                    "title": "General",
+                                    "summary": "General news",
+                                    "importance": 2,
+                                    "category": "news",
+                                }
+                            ],
+                        },
                     }
                 ),
                 usage=Usage(prompt_tokens=3, completion_tokens=2, cost_usd=0.01),
@@ -143,6 +192,29 @@ async def test_summarizer_filters_empty_reduce_items_without_untitled():
 
     assert [item.title for item in report.top_items] == ["Important"]
     assert "Untitled" not in report.model_dump_json()
+
+
+@pytest.mark.asyncio
+async def test_mentions_me_items_are_split_from_top_items():
+    config = AppConfig(llm=LLMConfig(max_concurrency=2), report=ReportConfig(top_n=3))
+    llm = FakeLLM(mentions_reduce=True)
+    summarizer = Summarizer(PromptRegistry(), llm, config)
+    group = GroupConfig(id=1, tg_chat_id=-1001, title="Chat", category=Category.GROUPCHAT)
+    message = CleanMessage(
+        group_id=1,
+        tg_chat_id=-1001,
+        tg_msg_id=2,
+        sender="alice",
+        text="@me please review",
+        ts=datetime.now(UTC),
+        meta={"mentions_me": True},
+    )
+
+    summaries = await summarizer.map([group], {1: [message]})
+    report = await summarizer.reduce(summaries)
+
+    assert [item.title for item in report.personal_items] == ["Ask me"]
+    assert [item.title for item in report.top_items] == ["General"]
 
 
 @pytest.mark.asyncio

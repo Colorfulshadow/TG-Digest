@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
 from src.web.app import create_app
@@ -6,13 +7,13 @@ from src.web.app import create_app
 
 def empty_secrets() -> SecretSettings:
     return SecretSettings(
-        TG_API_ID="",
-        TG_API_HASH="",
-        TG_PHONE="",
-        TG_BOT_TOKEN="",
-        TG_TARGET_CHAT_ID="",
-        LLM_API_KEY="",
-        LLM_BASE_URL="",
+        TG_API_ID=SecretStr(""),
+        TG_API_HASH=SecretStr(""),
+        TG_PHONE=SecretStr(""),
+        TG_BOT_TOKEN=SecretStr(""),
+        TG_TARGET_CHAT_ID=SecretStr(""),
+        LLM_API_KEY=SecretStr(""),
+        LLM_BASE_URL=SecretStr(""),
     )
 
 

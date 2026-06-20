@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 import pytest
 
@@ -76,7 +77,39 @@ async def test_telegram_deliverer_uses_injected_bot(monkeypatch):
 
     assert bot.sent
     assert bot.sent[0]["chat_id"] == "test-chat"
-    assert "Daily" in bot.sent[0]["text"]
+    assert "<b>Daily</b>" in bot.sent[0]["text"]
+    assert bot.sent[0]["parse_mode"] == "HTML"
+    assert bot.sent[0]["disable_web_page_preview"] is True
+
+
+@pytest.mark.asyncio
+async def test_telegram_deliverer_chunks_long_reports(monkeypatch):
+    monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TG_TARGET_CHAT_ID", "test-chat")
+    secrets = SecretSettings()
+    bot = FakeBot()
+    items = [
+        ReportItem(
+            title=f"Item {index}",
+            summary="A long but readable update. " * 80,
+            importance=1,
+            category=Category.NEWS,
+            links=[f"https://t.me/c/1/{index}"],
+        )
+        for index in range(12)
+    ]
+    report = DailyReport(
+        report_date=date(2026, 6, 20),
+        title="Daily",
+        top_items=items,
+        sections={"news": items},
+    )
+
+    await TelegramDeliverer(secrets, bot=bot, preview_chars=0).deliver(report)
+
+    assert len(bot.sent) > 1
+    assert all(len(call["text"]) <= 4096 for call in bot.sent)
+    assert all(call["parse_mode"] == "HTML" for call in bot.sent)
 
 
 @pytest.mark.asyncio
@@ -111,9 +144,9 @@ async def test_telegram_deliverer_builds_bot_with_proxy(monkeypatch):
 async def test_bark_deliverer_posts_summary():
     class FakeClient:
         def __init__(self) -> None:
-            self.calls = []
+            self.calls: list[dict[str, Any]] = []
 
-        async def post(self, url, data):
+        async def post(self, url, data) -> None:
             self.calls.append({"url": url, "data": data})
 
     client = FakeClient()

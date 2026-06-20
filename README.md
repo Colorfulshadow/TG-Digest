@@ -7,7 +7,11 @@ TG-Digest is a self-hosted Telegram morning digest service. It reads selected Te
 - Telegram user-source adapter with incremental cursor support.
 - SQLModel repositories for groups, messages, cursors, reports, runs, usage, and UI settings.
 - Noise, deduplication, and link metadata filters.
+- Media enrichment for Telegram image posts: downloaded images are combined into a contact sheet
+  and passed to the map model as best-effort vision context.
+- Bounded external link context fetching for accessible non-Telegram URLs.
 - Prompt registry with base + category + optional group override templates.
+- Category prompts include news, medical, group chat, generic, and military/security.
 - LiteLLM client wrapper, map/reduce summarizer, and per-run usage recording.
 - Markdown, HTML, and JSON report renderers.
 - Web, Telegram bot, ntfy, and email deliverers.
@@ -139,7 +143,15 @@ expression, timezone, and time window can be changed from the settings page.
 
 When dialogs are synced, TG-Digest detects the logged-in Telegram account ID and username. Messages
 sent by the account, Telegram-marked mentions, or text mentioning `@username` are marked as
-self-related and get higher prompt priority.
+self-related and get higher prompt priority. Self-related report items are rendered in a dedicated
+section instead of being mixed into the must-read list.
+
+For image-heavy Telegram posts, TG-Digest downloads available images to `data/media`, builds a
+single contact sheet with message IDs, and sends that sheet to the map model as optional vision
+context. If the provider or model does not support image input, the run falls back to text, media
+metadata, and source links. Video posts are not transcoded; the report keeps the original Telegram
+message link so they can be opened in Telegram. Accessible non-Telegram links are fetched only for
+bounded title/description context.
 
 Report items include like/dislike controls. Feedback is stored locally and summarized into future
 LLM prompts as preference memory; urgent, safety, medical, deadline, or direct-to-user items are not
@@ -197,6 +209,10 @@ Credential requirements:
 - `ntfy`: `NTFY_URL`
 - `bark`: `BARK_URL`, optional `BARK_GROUP`. Use a full Bark endpoint such as `https://api.day.app/<device-key>`.
 - `email`: `SMTP_HOST`, `SMTP_FROM` or `SMTP_USER`, `SMTP_TO`, optional `SMTP_PASS`
+
+Telegram bot delivery uses Bot API HTML formatting and splits long reports into multiple messages
+below the Telegram message length limit. The web report remains the complete archive; Telegram is a
+readable mobile preview with source links.
 
 ## Docker
 

@@ -18,6 +18,7 @@ def utc_now() -> datetime:
 class Category(StrEnum):
     MEDICAL = "medical"
     NEWS = "news"
+    MILITARY = "military"
     GROUPCHAT = "groupchat"
     GENERIC = "generic"
 
@@ -212,6 +213,7 @@ class GroupSummary(BaseModel):
 class DailyReport(BaseModel):
     report_date: date = Field(default_factory=date.today)
     title: str = "TG-Digest Morning Brief"
+    personal_items: list[ReportItem] = Field(default_factory=list)
     top_items: list[ReportItem] = Field(default_factory=list)
     sections: dict[str, list[ReportItem]] = Field(default_factory=dict)
     group_summaries: list[GroupSummary] = Field(default_factory=list)
@@ -221,6 +223,7 @@ class DailyReport(BaseModel):
 
     def search_text(self) -> str:
         parts = [self.title]
+        parts.extend(item.title + " " + item.summary for item in self.personal_items)
         parts.extend(item.title + " " + item.summary for item in self.top_items)
         for items in self.sections.values():
             parts.extend(item.title + " " + item.summary for item in items)

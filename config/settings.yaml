@@ -27,13 +27,21 @@ filtering:
   short_chatter_max_len: 6
   expand_short_links: false
 
+media:
+  download_images: true
+  media_dir: "data/media"
+  max_images_per_group: 12
+  fetch_link_context: true
+  max_links_per_group: 8
+  link_context_chars: 800
+
 report:
   top_n: 5
   renderers: ["html", "markdown", "json"]
 
 deliver:
   enabled: ["web"]
-  telegram_preview_chars: 3000
+  telegram_preview_chars: 20000
 
 cost:
   daily_budget_usd: 1.0

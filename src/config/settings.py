@@ -87,6 +87,15 @@ class FilteringConfig(BaseModel):
     expand_short_links: bool = False
 
 
+class MediaConfig(BaseModel):
+    download_images: bool = True
+    media_dir: str = "data/media"
+    max_images_per_group: int = 12
+    fetch_link_context: bool = True
+    max_links_per_group: int = 8
+    link_context_chars: int = 800
+
+
 class ReportConfig(BaseModel):
     top_n: int = 5
     renderers: list[str] = Field(default_factory=lambda: ["html", "markdown", "json"])
@@ -94,7 +103,7 @@ class ReportConfig(BaseModel):
 
 class DeliverConfig(BaseModel):
     enabled: list[str] = Field(default_factory=lambda: ["web"])
-    telegram_preview_chars: int = 3000
+    telegram_preview_chars: int = 20000
 
 
 class CostConfig(BaseModel):
@@ -125,6 +134,7 @@ class AppConfig(BaseModel):
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
     llm: LLMConfig = Field(default_factory=LLMConfig)
     filtering: FilteringConfig = Field(default_factory=FilteringConfig)
+    media: MediaConfig = Field(default_factory=MediaConfig)
     report: ReportConfig = Field(default_factory=ReportConfig)
     deliver: DeliverConfig = Field(default_factory=DeliverConfig)
     cost: CostConfig = Field(default_factory=CostConfig)

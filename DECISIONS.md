@@ -9,3 +9,9 @@
 - The UI should not expose a full plaintext `.env` editor. A future credential panel may offer write-only secret updates with empty inputs, masked configured/missing status, and no value echoing.
 - Telegram login can be moved into the UI later, but verification codes and 2FA passwords must be one-time form inputs only. They should never be persisted in the database, config YAML, logs, or rendered HTML.
 - `Run now` should use the real orchestrator whenever Telegram user credentials and LLM credentials are configured, even when the app was started through the FastAPI factory for local preview. Demo reports are only a zero-secret fallback.
+- Media understanding is best-effort enrichment, not a hard dependency. Image messages are retained,
+  downloaded into ignored runtime storage, combined into a labeled contact sheet, and sent to the map
+  model when possible; if vision input fails, summarization continues with text, media metadata, and
+  source links. Videos stay as Telegram source links rather than being downloaded or transcoded.
+- Telegram bot delivery uses Bot API HTML formatting and block-based chunking. The bot message is a
+  readable preview, while the web report remains the complete archive.
