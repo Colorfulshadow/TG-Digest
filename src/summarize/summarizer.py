@@ -144,10 +144,7 @@ class Summarizer:
             log.info("No reportable messages in this run; returning empty daily report")
             return self._empty_report(summaries)
 
-        summaries_json = json.dumps(
-            [summary.model_dump(mode="json") for summary in summaries],
-            ensure_ascii=False,
-        )
+        summaries_json = json.dumps(_reduce_payload(summaries), ensure_ascii=False)
         try:
             log.info(
                 "Daily reduce started groups={} bullets={}",
@@ -174,7 +171,7 @@ class Summarizer:
             )
             return report
         except Exception as exc:
-            log.warning("Reduce summary failed error={}", exc)
+            log.exception("Reduce summary failed error={}", exc)
             return self._fallback_report(summaries)
 
     def _parse_group_summary(
@@ -533,3 +530,35 @@ def _personal_items(
 
 def _has_reportable_content(summaries: list[GroupSummary]) -> bool:
     return any(summary.bullets for summary in summaries)
+
+
+def _reduce_payload(summaries: list[GroupSummary]) -> list[dict[str, Any]]:
+    payload = []
+    for summary in summaries:
+        payload.append(
+            {
+                "group": {
+                    "id": summary.group.id,
+                    "title": summary.group.title,
+                    "category": summary.group.category.value,
+                },
+                "headline": summary.headline,
+                "bullets": [
+                    {
+                        "title": item.title,
+                        "summary": item.summary,
+                        "importance": item.importance,
+                        "category": item.category.value,
+                        "links": item.links,
+                        "message_ids": item.message_ids,
+                        "mentions_me": item.mentions_me,
+                        "group_title": item.group_title,
+                    }
+                    for item in summary.bullets
+                ],
+                "key_items": summary.key_items,
+                "links": summary.links,
+                "error": summary.error,
+            }
+        )
+    return payload

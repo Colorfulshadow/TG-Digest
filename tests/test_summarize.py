@@ -46,6 +46,7 @@ class FakeLLM:
                                 "importance": 1,
                                 "category": "news",
                                 "links": ["https://t.me/c/1/2"],
+                                "message_ids": [2],
                             }
                         ],
                         "key_items": ["Important"],
@@ -159,6 +160,9 @@ async def test_summarizer_map_reduce_with_fake_llm():
     assert report.title == "Daily"
     assert report.top_items[0].title == "Important"
     assert report.usage.cost_usd == 0.02
+    reduce_prompt = llm.calls[-1]["messages"][1]["content"]
+    assert "raw_text" not in reduce_prompt
+    assert '"message_ids": [2]' in reduce_prompt
 
 
 @pytest.mark.asyncio
