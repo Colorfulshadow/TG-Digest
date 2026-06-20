@@ -12,6 +12,9 @@ TG-Digest is a self-hosted Telegram morning digest service. It reads selected Te
 - Markdown, HTML, and JSON report renderers.
 - Web, Telegram bot, ntfy, and email deliverers.
 - FastAPI management UI with HTMX, Alpine.js, Tailwind CDN, dark mode, local demo mode, report history, costs, run status, group configuration, and LLM/budget settings.
+- Split management pages for home, groups, settings, costs, and report history.
+- Telegram account identity detection for self-related message prioritization.
+- Like/dislike feedback on report items to bias future summaries.
 - APScheduler daily cron job with missed-run backfill.
 - Loguru console/file logging with secret redaction patterns.
 - Dockerfile and Docker Compose deployment skeleton.
@@ -28,6 +31,7 @@ Never put these values in source files, config YAML, tests, commit messages, or 
 - `LLM_API_KEY`, `LLM_BASE_URL`
 - `WEB_AUTH_USER`, `WEB_AUTH_PASS`
 - `NTFY_*`, `SMTP_*`
+- `BARK_*`
 
 ## Local Development
 
@@ -64,6 +68,7 @@ Non-secret defaults live in `config/settings.yaml`:
 - renderers and enabled delivery channels
 - daily budget and warning ratio
 - web host/port
+- cron schedule and digest time window
 
 The management UI can persist runtime overrides for LLM and budget settings in the database.
 It also includes a write-only credential panel for `.env`: configured values are shown only as
@@ -114,8 +119,14 @@ The same request-code and complete-login flow is available in the web UI. Verifi
 
 ## Digest Runs
 
-Manual "Run now" and the scheduled daily job use the same pipeline when Telegram and LLM
-credentials are configured:
+The dashboard exposes two manual actions:
+
+- `立即生成`: incremental mode. It uses each group's cursor, fetches only messages after that
+  cursor, and advances the cursor after saving messages.
+- `根据过去 N 小时生成`: replay mode. It ignores cursors, re-summarizes the configured time
+  window, and does not advance cursors. Use this for testing prompts or regenerating today's report.
+
+The scheduled daily job uses incremental mode when Telegram and LLM credentials are configured:
 
 - select groups where `enabled = true`
 - fetch messages newer than the per-group cursor and inside `schedule.time_window_hours`
@@ -123,7 +134,16 @@ credentials are configured:
 - filter noise, deduplicate, map summaries per group, then reduce into one report
 
 Unread counts are only displayed and used for UI sorting. They do not decide what gets summarized.
-The default schedule is `30 7 * * *` in `Asia/Shanghai`, i.e. 07:30 every day.
+The default schedule is `30 7 * * *` in `Asia/Shanghai`, i.e. 07:30 every day. The cron
+expression, timezone, and time window can be changed from the settings page.
+
+When dialogs are synced, TG-Digest detects the logged-in Telegram account ID and username. Messages
+sent by the account, Telegram-marked mentions, or text mentioning `@username` are marked as
+self-related and get higher prompt priority.
+
+Report items include like/dislike controls. Feedback is stored locally and summarized into future
+LLM prompts as preference memory; urgent, safety, medical, deadline, or direct-to-user items are not
+suppressed solely because of dislikes.
 
 ## LLM Setup
 
@@ -168,13 +188,14 @@ Delivery channels are configured in `config/settings.yaml`:
 
 ```yaml
 deliver:
-  enabled: ["web", "telegram"]
+  enabled: ["web", "telegram", "bark"]
 ```
 
 Credential requirements:
 
 - `telegram`: `TG_BOT_TOKEN`, `TG_TARGET_CHAT_ID`
 - `ntfy`: `NTFY_URL`
+- `bark`: `BARK_URL`, optional `BARK_GROUP`. Use a full Bark endpoint such as `https://api.day.app/<device-key>`.
 - `email`: `SMTP_HOST`, `SMTP_FROM` or `SMTP_USER`, `SMTP_TO`, optional `SMTP_PASS`
 
 ## Docker

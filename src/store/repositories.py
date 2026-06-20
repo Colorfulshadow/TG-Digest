@@ -14,6 +14,7 @@ from src.core.models import (
     Group,
     GroupConfig,
     MessageRecord,
+    PreferenceFeedback,
     RawMessage,
     ReportRecord,
     RunRecord,
@@ -162,6 +163,64 @@ class Repository:
                 )
             )
             session.commit()
+
+    def save_feedback(
+        self,
+        *,
+        run_id: int | None,
+        item_ref: str,
+        label: str,
+        title: str,
+        summary: str = "",
+        category: str = Category.GENERIC.value,
+    ) -> PreferenceFeedback:
+        with Session(self.engine) as session:
+            item = session.exec(
+                select(PreferenceFeedback).where(
+                    PreferenceFeedback.run_id == run_id,
+                    PreferenceFeedback.item_ref == item_ref,
+                )
+            ).first()
+            if item is None:
+                item = PreferenceFeedback(
+                    run_id=run_id,
+                    item_ref=item_ref,
+                    label=label,
+                    title=title[:240],
+                    summary=summary[:600],
+                    category=category,
+                )
+            item.label = label
+            item.title = title[:240]
+            item.summary = summary[:600]
+            item.category = category
+            item.created_at = utc_now()
+            session.add(item)
+            session.commit()
+            session.refresh(item)
+            return item
+
+    def preference_prompt(self, limit: int = 30) -> str:
+        with Session(self.engine) as session:
+            rows = list(
+                session.exec(
+                    select(PreferenceFeedback)
+                    .order_by(cast(Any, PreferenceFeedback.created_at).desc())
+                    .limit(limit)
+                ).all()
+            )
+        if not rows:
+            return ""
+        likes = [item for item in rows if item.label == "like"]
+        dislikes = [item for item in rows if item.label == "dislike"]
+        parts = []
+        if likes:
+            parts.append("用户更感兴趣的内容:")
+            parts.extend(f"- [{item.category}] {item.title}" for item in likes[:10])
+        if dislikes:
+            parts.append("用户不太感兴趣、可降低优先级的内容:")
+            parts.extend(f"- [{item.category}] {item.title}" for item in dislikes[:10])
+        return "\n".join(parts)
 
     def save_report(
         self,

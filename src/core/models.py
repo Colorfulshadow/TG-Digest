@@ -108,6 +108,19 @@ class UsageRecord(SQLModel, table=True):
     created_at: datetime = SQLField(default_factory=utc_now, index=True)
 
 
+class PreferenceFeedback(SQLModel, table=True):
+    __tablename__ = "preference_feedback"
+
+    id: int | None = SQLField(default=None, primary_key=True)
+    run_id: int | None = SQLField(default=None, index=True)
+    item_ref: str = SQLField(index=True)
+    label: str = SQLField(index=True)
+    title: str
+    summary: str = ""
+    category: str = Category.GENERIC.value
+    created_at: datetime = SQLField(default_factory=utc_now, index=True)
+
+
 class SettingsKV(SQLModel, table=True):
     __tablename__ = "settings_kv"
 

@@ -40,8 +40,23 @@ def test_dashboard_loads_and_syncs_demo_dialogs(tmp_path):
 
     assert response.status_code == 200
     assert "TG-Digest" in response.text
+    assert "根据过去" in response.text
     assert sync.status_code == 200
     assert len(repo.list_groups()) == 3
+
+
+def test_split_pages_load(tmp_path):
+    client, _repo = client_with_repo(tmp_path)
+
+    for path, marker in [
+        ("/groups", "群组选择"),
+        ("/settings", "非密钥配置"),
+        ("/costs", "成本面板"),
+        ("/history", "报告历史"),
+    ]:
+        response = client.get(path)
+        assert response.status_code == 200
+        assert marker in response.text
 
 
 def test_sync_dialogs_falls_back_to_demo_when_source_unavailable(tmp_path):

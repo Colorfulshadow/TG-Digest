@@ -100,3 +100,30 @@ def test_save_messages_can_skip_cursor_advance(tmp_path):
     )
 
     assert repo.cursor_for(group.id) == 0
+
+
+def test_repository_stores_feedback_preference_prompt(tmp_path):
+    repo = make_repo(tmp_path)
+
+    repo.save_feedback(
+        run_id=1,
+        item_ref="top-0",
+        label="like",
+        title="Medical guideline",
+        summary="Useful",
+        category="medical",
+    )
+    repo.save_feedback(
+        run_id=1,
+        item_ref="top-1",
+        label="dislike",
+        title="Off-topic chat",
+        summary="Noise",
+        category="groupchat",
+    )
+
+    prompt = repo.preference_prompt()
+
+    assert "Medical guideline" in prompt
+    assert "Off-topic chat" in prompt
+    assert "更感兴趣" in prompt

@@ -42,6 +42,14 @@ class FakeMessage:
         self.sender = None
         self.chat = chat
         self.media = None
+        self.mentioned = False
+
+
+class FakeMe:
+    id = 99
+    username = "me_user"
+    first_name = "Me"
+    last_name = ""
 
 
 class FakeClient:
@@ -52,6 +60,9 @@ class FakeClient:
     async def iter_dialogs(self):
         for dialog in self.dialogs:
             yield dialog
+
+    async def get_me(self):
+        return FakeMe()
 
     async def iter_messages(self, entity, min_id=0, reverse=False, limit=100):
         candidates = [message for message in self.messages.get(entity, []) if message.id > min_id]
@@ -107,6 +118,21 @@ async def test_fetch_respects_cursor_window_and_limit():
     assert messages[0].group_id == 10
     assert messages[0].link == "https://t.me/public/3"
     assert messages[1].link == "https://t.me/c/1001/4"
+
+
+@pytest.mark.asyncio
+async def test_fetch_marks_self_related_messages():
+    now = datetime.now(UTC)
+    client = FakeClient(
+        messages={-1001001: [FakeMessage(4, "hello @me_user", date=now, sender_id=42)]}
+    )
+    source = TelegramSource(client=client, time_window_hours=24, fetch_pause_s=0)
+    group = GroupConfig(id=10, tg_chat_id=-1001001, title="Team", category=Category.GROUPCHAT)
+
+    messages = await source.fetch(group, since_id=0)
+
+    assert messages[0].meta["mentions_me"] is True
+    assert source.identity == {"id": 99, "username": "me_user", "first_name": "Me", "last_name": ""}
 
 
 @pytest.mark.asyncio

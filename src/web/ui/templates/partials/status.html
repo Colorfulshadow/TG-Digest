@@ -40,7 +40,7 @@
     </span>
   </div>
   <div class="mt-4 grid grid-cols-2 gap-2 text-xs">
-    {% for label, ok in {"用户端": secret_status.telegram_user, "Bot": secret_status.telegram_bot, "LLM": secret_status.llm, "Web 鉴权": secret_status.web_auth}.items() %}
+    {% for label, ok in {"用户端": secret_status.telegram_user, "Bot": secret_status.telegram_bot, "LLM": secret_status.llm, "Bark": secret_status.bark, "Web 鉴权": secret_status.web_auth}.items() %}
       <div class="rounded border border-stone-200 px-3 py-2 dark:border-slate-800">
         <span class="text-slate-500 dark:text-slate-400">{{ label }}</span>
         <span class="float-right font-medium {{ 'text-teal-700 dark:text-teal-300' if ok else 'text-amber-700 dark:text-amber-300' }}">{{ "已配置" if ok else "未配置" }}</span>

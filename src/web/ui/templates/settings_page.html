@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}配置 · TG-Digest{% endblock %}
+{% block content %}
+  <section class="grid gap-4 xl:grid-cols-[1fr_1fr]">
+    <div id="settings-panel">
+      {% include "partials/settings.html" %}
+    </div>
+    <div id="credentials-panel">
+      {% include "partials/credentials.html" %}
+    </div>
+  </section>
+{% endblock %}

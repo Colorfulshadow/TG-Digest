@@ -21,6 +21,7 @@ class PromptRegistry:
         *,
         username: str = "",
         time_window: str = "24h",
+        preferences: str = "",
     ) -> list[dict[str, str]]:
         base = self._template("base")
         category_template = group.custom_prompt or self._template(group.category.value)
@@ -29,6 +30,7 @@ class PromptRegistry:
             category=group.category.value,
             time_window=time_window,
             username=username,
+            preferences=preferences or "暂无显式偏好反馈。",
             messages=self._format_messages(messages, group.max_tokens),
         )
         system = "\n\n".join([base, category_template.format_map(variables)])
@@ -37,18 +39,27 @@ class PromptRegistry:
             "Category: {category}\n"
             "Window: {time_window}\n"
             "Username for mentions: {username}\n\n"
+            "Preference memory:\n{preferences}\n\n"
             "Messages:\n{messages}"
         ).format_map(variables)
         return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
-    def reduce_prompt(self, summaries_json: str, *, top_n: int) -> list[dict[str, str]]:
+    def reduce_prompt(
+        self, summaries_json: str, *, top_n: int, preferences: str = ""
+    ) -> list[dict[str, str]]:
         system = (
             "You create the final TG-Digest daily report from group summaries. "
             "Default to concise Simplified Chinese for the title, section labels, and all summaries. "
+            "Prioritize items marked mentions_me=true and apply the user's preference memory. "
+            "Do not suppress urgent, medical, safety, deadline, or direct-to-user items solely because of dislikes. "
             "Return valid JSON only with keys: title, top_items, sections. "
             "top_items is an array of important items. sections is an object keyed by category."
         )
-        user = f"Pick the top {top_n} must-read items and group all items by category.\n\n{summaries_json}"
+        user = (
+            f"Preference memory:\n{preferences or '暂无显式偏好反馈。'}\n\n"
+            f"Pick the top {top_n} must-read items and group all items by category.\n\n"
+            f"{summaries_json}"
+        )
         return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
     def _template(self, name: str) -> str:
@@ -65,9 +76,15 @@ class PromptRegistry:
         lines: list[str] = []
         total = 0
         for message in messages:
+            flags = []
+            if message.meta.get("mentions_me"):
+                flags.append("SELF_RELATED")
+            if message.meta.get("is_from_self"):
+                flags.append("FROM_ME")
+            flag_text = f" flags={','.join(flags)}" if flags else ""
             line = (
                 f"- id={message.tg_msg_id} ts={message.ts.isoformat()} "
-                f"sender={message.sender or 'unknown'} link={message.link or ''}\n"
+                f"sender={message.sender or 'unknown'} link={message.link or ''}{flag_text}\n"
                 f"  {message.text}"
             )
             if total + len(line) > max_chars:

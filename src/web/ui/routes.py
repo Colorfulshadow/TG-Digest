@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated, Any
 
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
@@ -44,6 +45,26 @@ async def dashboard(request: Request) -> HTMLResponse:
     )
 
 
+@router.get("/groups", response_class=HTMLResponse)
+async def groups_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "groups_page.html", _context(request))
+
+
+@router.get("/settings", response_class=HTMLResponse)
+async def settings_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "settings_page.html", _context(request))
+
+
+@router.get("/costs", response_class=HTMLResponse)
+async def costs_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "costs_page.html", _context(request))
+
+
+@router.get("/history", response_class=HTMLResponse)
+async def history_page(request: Request) -> HTMLResponse:
+    return templates.TemplateResponse(request, "history_page.html", _context(request))
+
+
 @router.get("/ui/groups", response_class=HTMLResponse)
 async def groups_partial(request: Request, q: str = "") -> HTMLResponse:
     context = _context(request, group_query=q)
@@ -62,6 +83,8 @@ async def sync_dialogs(request: Request) -> HTMLResponse:
     if source is not None:
         try:
             dialogs = await source.list_dialogs()
+            if getattr(source, "identity", None):
+                repo.set_setting("telegram_identity", source.identity)
         except Exception:
             dialogs = _demo_dialogs()
     else:
@@ -124,8 +147,14 @@ async def update_settings(
     max_concurrency: Annotated[int, Form()],
     daily_budget_usd: Annotated[float, Form()],
     warn_ratio: Annotated[float, Form()],
+    schedule_cron: Annotated[str, Form()],
+    time_window_hours: Annotated[int, Form()],
+    timezone: Annotated[str, Form()],
+    deliver_enabled: Annotated[list[str] | None, Form()] = None,
 ) -> HTMLResponse:
     repo = request.app.state.repo
+    cron = schedule_cron.strip()
+    CronTrigger.from_crontab(cron, timezone=timezone.strip() or "Asia/Shanghai")
     repo.set_setting(
         "llm",
         {
@@ -141,6 +170,25 @@ async def update_settings(
             "warn_ratio": warn_ratio,
         },
     )
+    repo.set_setting(
+        "schedule",
+        {
+            "cron": cron,
+            "time_window_hours": time_window_hours,
+            "timezone": timezone.strip() or "Asia/Shanghai",
+        },
+    )
+    enabled = ["web", *(item for item in (deliver_enabled or []) if item != "web")]
+    repo.set_setting("deliver", {"enabled": enabled})
+    runtime_config = config_with_overrides(request.app.state.config, repo)
+    request.app.state.orchestrator = None
+    request.app.state.source = None
+    scheduler = getattr(request.app.state, "scheduler_controller", None)
+    if scheduler is not None and real_pipeline_ready(request.app.state.secrets):
+        orchestrator = build_orchestrator(runtime_config, request.app.state.secrets, repo)
+        request.app.state.orchestrator = orchestrator
+        request.app.state.source = orchestrator.source
+        scheduler.replace(orchestrator, runtime_config)
     response = templates.TemplateResponse(request, "partials/settings.html", _context(request))
     response.headers["HX-Trigger"] = "tg-toast"
     return response
@@ -276,6 +324,7 @@ def _context(
     return {
         "request": request,
         "config": config,
+        "runtime_config": runtime_config,
         "secrets": secrets,
         "groups": group_view["groups"],
         "group_query": group_view["query"],
@@ -294,6 +343,16 @@ def _context(
             "daily_budget_usd": daily_budget,
             "warn_ratio": runtime_config.cost.warn_ratio,
         },
+        "schedule_settings": {
+            "cron": runtime_config.schedule.cron,
+            "time_window_hours": runtime_config.schedule.time_window_hours,
+            "timezone": runtime_config.schedule.timezone,
+        },
+        "deliver_settings": {
+            "enabled": runtime_config.deliver.enabled,
+            "channels": ["telegram", "ntfy", "bark", "email"],
+        },
+        "telegram_identity": repo.get_setting("telegram_identity"),
         "credential_sections": _credential_sections(secrets),
         "credential_notice": credential_notice,
         "telegram_session_ready": Path("data/session/tg_digest.session").exists(),
@@ -311,6 +370,7 @@ def _context(
             "telegram_bot": secrets.is_configured("tg_bot_token", "tg_target_chat_id"),
             "llm": secrets.is_configured("llm_api_key", "llm_base_url"),
             "web_auth": secrets.is_configured("web_auth_user", "web_auth_pass"),
+            "bark": secrets.is_configured("bark_url"),
         },
     }
 

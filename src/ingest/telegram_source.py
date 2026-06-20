@@ -37,9 +37,15 @@ class TelegramSource:
         self.session_path = Path(session_path)
         self.time_window_hours = time_window_hours
         self.fetch_pause_s = fetch_pause_s
+        self.identity: dict[str, Any] | None = None
+
+    async def get_identity(self) -> dict[str, Any]:
+        async with self._client() as client:
+            return await self._identity_for_client(client)
 
     async def list_dialogs(self) -> list[DialogInfo]:
         async with self._client() as client:
+            self.identity = await self._identity_for_client(client)
             dialogs: list[DialogInfo] = []
             async for dialog in client.iter_dialogs():
                 tg_chat_id = int(getattr(dialog, "id", 0) or utils.get_peer_id(dialog.entity))
@@ -78,6 +84,7 @@ class TelegramSource:
         self, client: Any, group: GroupConfig, since_id: int
     ) -> list[RawMessage]:
         cutoff = datetime.now(UTC) - timedelta(hours=self.time_window_hours)
+        identity = await self._identity_for_client(client)
         messages: list[RawMessage] = []
         log.debug(
             "Fetching Telegram messages group={} since_id={} limit={} cutoff={}",
@@ -100,6 +107,9 @@ class TelegramSource:
             text = (
                 getattr(message, "message", None) or getattr(message, "text", None) or ""
             ).strip()
+            sender_id = getattr(message, "sender_id", None)
+            is_from_self = bool(sender_id and sender_id == identity.get("id"))
+            mentions_me = self._mentions_identity(message, text, identity) or is_from_self
             messages.append(
                 RawMessage(
                     group_id=group.id,
@@ -109,7 +119,12 @@ class TelegramSource:
                     text=text,
                     ts=msg_date,
                     link=self._message_link(group.tg_chat_id, message),
-                    meta={"has_media": bool(getattr(message, "media", None))},
+                    meta={
+                        "has_media": bool(getattr(message, "media", None)),
+                        "sender_id": sender_id,
+                        "is_from_self": is_from_self,
+                        "mentions_me": mentions_me,
+                    },
                 )
             )
         messages.sort(key=lambda item: item.tg_msg_id)
@@ -117,6 +132,24 @@ class TelegramSource:
             await asyncio.sleep(self.fetch_pause_s)
         log.info("Fetched {} Telegram messages for group={}", len(messages), group.title)
         return messages
+
+    async def _identity_for_client(self, client: Any) -> dict[str, Any]:
+        if self.identity is not None:
+            return self.identity
+        me = await client.get_me()
+        identity = {
+            "id": int(getattr(me, "id", 0) or 0),
+            "username": getattr(me, "username", None) or "",
+            "first_name": getattr(me, "first_name", None) or "",
+            "last_name": getattr(me, "last_name", None) or "",
+        }
+        self.identity = identity
+        log.info(
+            "Telegram identity detected id={} username={}",
+            identity["id"],
+            identity["username"] or "none",
+        )
+        return identity
 
     @asynccontextmanager
     async def _client(self) -> AsyncIterator[Any]:
@@ -174,6 +207,15 @@ class TelegramSource:
             )
         sender_id = getattr(message, "sender_id", None)
         return str(sender_id) if sender_id is not None else None
+
+    @staticmethod
+    def _mentions_identity(message: Any, text: str, identity: dict[str, Any]) -> bool:
+        if bool(getattr(message, "mentioned", False)):
+            return True
+        username = str(identity.get("username") or "").strip().lower()
+        if username and f"@{username}" in text.lower():
+            return True
+        return False
 
     @staticmethod
     def _message_link(tg_chat_id: int, message: Any) -> str | None:

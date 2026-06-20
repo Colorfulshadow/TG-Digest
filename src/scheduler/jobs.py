@@ -46,6 +46,17 @@ class SchedulerController:
             self.scheduler.shutdown(wait=False)
             log.info("Scheduler stopped")
 
+    def replace(self, orchestrator: Orchestrator, config: AppConfig) -> None:
+        was_running = self.scheduler.running
+        if was_running:
+            self.scheduler.shutdown(wait=False)
+        self.orchestrator = orchestrator
+        self.config = config
+        self.scheduler = AsyncIOScheduler(timezone=ZoneInfo(config.schedule.timezone))
+        if was_running:
+            self.start()
+        log.info("Scheduler config updated cron={}", config.schedule.cron)
+
     async def backfill_if_missed(self) -> None:
         if not should_backfill(self.repository, self.config):
             return

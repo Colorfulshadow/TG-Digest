@@ -54,6 +54,8 @@ ENV_SECTIONS: tuple[tuple[str, tuple[EnvField, ...]], ...] = (
         (
             EnvField("PROXY_URL", "proxy_url", "全局代理", secret=False),
             EnvField("NTFY_URL", "ntfy_url", "ntfy URL", secret=False),
+            EnvField("BARK_URL", "bark_url", "Bark URL", secret=False),
+            EnvField("BARK_GROUP", "bark_group", "Bark 分组", secret=False),
             EnvField("SMTP_HOST", "smtp_host", "SMTP Host", secret=False),
             EnvField("SMTP_PORT", "smtp_port", "SMTP Port", secret=False),
             EnvField("SMTP_USER", "smtp_user", "SMTP User", secret=False),

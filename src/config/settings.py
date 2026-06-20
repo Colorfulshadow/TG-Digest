@@ -34,6 +34,8 @@ class SecretSettings(BaseSettings):
     web_auth_user: SecretStr | None = Field(default=None, alias="WEB_AUTH_USER")
     web_auth_pass: SecretStr | None = Field(default=None, alias="WEB_AUTH_PASS")
     ntfy_url: SecretStr | None = Field(default=None, alias="NTFY_URL")
+    bark_url: SecretStr | None = Field(default=None, alias="BARK_URL")
+    bark_group: SecretStr | None = Field(default=None, alias="BARK_GROUP")
     smtp_host: SecretStr | None = Field(default=None, alias="SMTP_HOST")
     smtp_port: int | None = Field(default=None, alias="SMTP_PORT")
     smtp_user: SecretStr | None = Field(default=None, alias="SMTP_USER")

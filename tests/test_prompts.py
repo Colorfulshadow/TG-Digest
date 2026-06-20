@@ -21,13 +21,17 @@ def test_prompt_registry_builds_base_category_and_messages():
         text="New guideline update",
         ts=datetime.now(UTC),
         link="https://t.me/c/1/9",
+        meta={"mentions_me": True},
     )
 
-    prompt = registry.build(group, [message], username="me")
+    prompt = registry.build(group, [message], username="me", preferences="用户喜欢指南更新")
 
     assert "Medical-channel focus" in prompt[0]["content"]
+    assert "M1 priority" in prompt[0]["content"]
     assert "New guideline update" in prompt[1]["content"]
     assert "https://t.me/c/1/9" in prompt[1]["content"]
+    assert "SELF_RELATED" in prompt[1]["content"]
+    assert "用户喜欢指南更新" in prompt[1]["content"]
 
 
 def test_custom_prompt_replaces_category_template():

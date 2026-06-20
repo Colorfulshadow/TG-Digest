@@ -31,3 +31,26 @@ def test_latest_report_route_renders_saved_json(tmp_path):
 
     assert response.status_code == 200
     assert "Saved Daily" in response.text
+
+
+def test_report_feedback_endpoint_updates_preference_memory(tmp_path):
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'feedback.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    repo = Repository(engine)
+    client = TestClient(create_app(app_config=config, repository=repo))
+
+    response = client.post(
+        "/reports/feedback",
+        data={
+            "run_id": "1",
+            "item_ref": "top-0",
+            "label": "like",
+            "title": "Useful item",
+            "summary": "Good",
+            "category": "news",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Useful item" in repo.preference_prompt()

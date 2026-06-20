@@ -7,6 +7,7 @@ import pytest
 import src.deliver.telegram_deliverer as telegram_deliverer
 from src.config.settings import SecretSettings
 from src.core.models import Category, DailyReport, ReportItem
+from src.deliver.bark_deliverer import BarkDeliverer
 from src.deliver.telegram_deliverer import TelegramDeliverer
 from src.deliver.web_deliverer import WebDeliverer
 from src.report.html_renderer import HtmlReportRenderer
@@ -39,7 +40,8 @@ def test_renderers_produce_expected_formats():
 
     assert "# Daily" in markdown
     assert "今日必读" in markdown
-    assert "跳回原文" in html
+    assert "原文" in html
+    assert "喜欢" in html
     assert '"title": "Daily"' in json_text
 
 
@@ -103,3 +105,22 @@ async def test_telegram_deliverer_builds_bot_with_proxy(monkeypatch):
 
     assert built["token"] == "test-token"
     assert built["proxy"] == "socks5://127.0.0.1:10808"
+
+
+@pytest.mark.asyncio
+async def test_bark_deliverer_posts_summary():
+    class FakeClient:
+        def __init__(self) -> None:
+            self.calls = []
+
+        async def post(self, url, data):
+            self.calls.append({"url": url, "data": data})
+
+    client = FakeClient()
+    secrets = SecretSettings(BARK_URL="https://api.day.app/test-key", BARK_GROUP="Digest")
+
+    await BarkDeliverer(secrets, client=client).deliver(sample_report())
+
+    assert client.calls[0]["url"] == "https://api.day.app/test-key"
+    assert client.calls[0]["data"]["title"] == "Daily"
+    assert client.calls[0]["data"]["group"] == "Digest"

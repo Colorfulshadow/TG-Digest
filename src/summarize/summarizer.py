@@ -31,11 +31,13 @@ class Summarizer:
         app_config: AppConfig,
         *,
         username: str = "",
+        preferences: str = "",
     ) -> None:
         self.prompt_registry = prompt_registry
         self.llm_client = llm_client
         self.app_config = app_config
         self.username = username
+        self.preferences = preferences
 
     async def map(
         self, groups: list[GroupConfig], messages_by_group: dict[int, list[CleanMessage]]
@@ -58,6 +60,7 @@ class Summarizer:
                         messages,
                         username=self.username,
                         time_window=f"{self.app_config.schedule.time_window_hours}h",
+                        preferences=self.preferences,
                     )
                     result = await self.llm_client.complete(
                         prompt, self.app_config.llm.map_model, stage="map"
@@ -107,6 +110,7 @@ class Summarizer:
             prompt = self.prompt_registry.reduce_prompt(
                 summaries_json,
                 top_n=self.app_config.report.top_n,
+                preferences=self.preferences,
             )
             result = await self.llm_client.complete(
                 prompt,

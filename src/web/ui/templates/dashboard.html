@@ -40,25 +40,18 @@
       {% include "partials/status.html" %}
     </div>
   </section>
-
-  <section class="grid gap-4 xl:grid-cols-[1.35fr_0.9fr]" id="groups">
-    <div id="groups-panel">
-      {% include "partials/groups.html" %}
-    </div>
-    <div class="space-y-4">
-      <div id="settings-panel">
-        {% include "partials/settings.html" %}
-      </div>
-      <div id="credentials-panel">
-        {% include "partials/credentials.html" %}
-      </div>
-      <div id="costs">
-        {% include "partials/costs.html" %}
-      </div>
-    </div>
-  </section>
-
-  <section class="mt-4" id="reports">
-    {% include "partials/reports.html" %}
+  <section class="grid gap-4 md:grid-cols-4">
+    {% for href, icon, title, text in [
+      ("/groups", "messages-square", "群组", "选择纳入摘要的 Telegram 对话"),
+      ("/settings", "sliders-horizontal", "配置", "模型、cron、凭据和交付渠道"),
+      ("/costs", "circle-dollar-sign", "成本", "查看 token、费用和预算进度"),
+      ("/history", "archive", "报告", "搜索和回看历史简报")
+    ] %}
+      <a href="{{ href }}" class="rounded-md border border-stone-200 bg-white p-4 shadow-sm hover:border-teal-500 dark:border-slate-800 dark:bg-slate-900">
+        <i data-lucide="{{ icon }}" class="h-5 w-5 text-teal-700 dark:text-teal-300"></i>
+        <span class="mt-3 block font-semibold">{{ title }}</span>
+        <span class="mt-1 block text-sm leading-5 text-slate-500 dark:text-slate-400">{{ text }}</span>
+      </a>
+    {% endfor %}
   </section>
 {% endblock %}

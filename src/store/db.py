@@ -9,13 +9,23 @@ from src.core.models import (
     Cursor,
     Group,
     MessageRecord,
+    PreferenceFeedback,
     ReportRecord,
     RunRecord,
     SettingsKV,
     UsageRecord,
 )
 
-_MODEL_IMPORTS = (Cursor, Group, MessageRecord, ReportRecord, RunRecord, SettingsKV, UsageRecord)
+_MODEL_IMPORTS = (
+    Cursor,
+    Group,
+    MessageRecord,
+    PreferenceFeedback,
+    ReportRecord,
+    RunRecord,
+    SettingsKV,
+    UsageRecord,
+)
 
 
 def create_db_engine(database_url: str) -> Engine:

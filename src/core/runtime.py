@@ -3,6 +3,7 @@ from __future__ import annotations
 from src.config.settings import AppConfig, SecretSettings
 from src.core.interfaces import Deliverer
 from src.core.orchestrator import Orchestrator
+from src.deliver.bark_deliverer import BarkDeliverer
 from src.deliver.email_deliverer import EmailDeliverer
 from src.deliver.ntfy_deliverer import NtfyDeliverer
 from src.deliver.telegram_deliverer import TelegramDeliverer
@@ -27,6 +28,8 @@ def real_pipeline_ready(secrets: SecretSettings) -> bool:
 def config_with_overrides(config: AppConfig, repository: Repository) -> AppConfig:
     llm_overrides = repository.get_setting("llm")
     cost_overrides = repository.get_setting("cost")
+    schedule_overrides = repository.get_setting("schedule")
+    deliver_overrides = repository.get_setting("deliver")
     llm = config.llm.model_copy(
         update={
             key: value
@@ -48,7 +51,28 @@ def config_with_overrides(config: AppConfig, repository: Repository) -> AppConfi
             if value is not None
         }
     )
-    return config.model_copy(update={"llm": llm, "cost": cost})
+    schedule = config.schedule.model_copy(
+        update={
+            key: value
+            for key, value in {
+                "cron": schedule_overrides.get("cron"),
+                "time_window_hours": schedule_overrides.get("time_window_hours"),
+                "timezone": schedule_overrides.get("timezone"),
+                "missed_run_grace_hours": schedule_overrides.get("missed_run_grace_hours"),
+            }.items()
+            if value is not None
+        }
+    )
+    deliver = config.deliver.model_copy(
+        update={
+            key: value
+            for key, value in {"enabled": deliver_overrides.get("enabled")}.items()
+            if value is not None
+        }
+    )
+    return config.model_copy(
+        update={"llm": llm, "cost": cost, "schedule": schedule, "deliver": deliver}
+    )
 
 
 def build_source(config: AppConfig, secrets: SecretSettings) -> TelegramSource:
@@ -85,6 +109,8 @@ def build_deliverers(config: AppConfig, secrets: SecretSettings) -> list[Deliver
         )
     if "ntfy" in config.deliver.enabled:
         deliverers.append(NtfyDeliverer(secrets))
+    if "bark" in config.deliver.enabled:
+        deliverers.append(BarkDeliverer(secrets))
     if "email" in config.deliver.enabled:
         deliverers.append(EmailDeliverer(secrets))
     return deliverers
@@ -93,10 +119,18 @@ def build_deliverers(config: AppConfig, secrets: SecretSettings) -> list[Deliver
 def build_orchestrator(
     config: AppConfig, secrets: SecretSettings, repository: Repository
 ) -> Orchestrator:
+    identity = repository.get_setting("telegram_identity")
+    username = identity.get("username") or identity.get("first_name") or ""
     return Orchestrator(
         source=build_source(config, secrets),
         filter_chain=build_filter_chain(config),
-        summarizer=Summarizer(PromptRegistry(), LiteLLMClient(config, secrets), config),
+        summarizer=Summarizer(
+            PromptRegistry(),
+            LiteLLMClient(config, secrets),
+            config,
+            username=str(username),
+            preferences=repository.preference_prompt(),
+        ),
         deliverers=build_deliverers(config, secrets),
         repository=repository,
         config=config,
