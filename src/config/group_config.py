@@ -13,19 +13,25 @@ class GroupConfigStore:
         self.default_max_tokens = default_max_tokens
 
     def sync_dialogs(self, dialogs: list[DialogInfo]) -> list[GroupConfig]:
-        configs = [
-            GroupConfig(
-                tg_chat_id=dialog.tg_chat_id,
-                title=dialog.title,
-                dialog_type=dialog.dialog_type,
-                unread_count=dialog.unread_count,
-                enabled=False,
-                category=Category.GENERIC,
-                max_messages=self.default_max_messages,
-                max_tokens=self.default_max_tokens,
+        existing_by_chat_id = {
+            group.tg_chat_id: group for group in self.repository.list_groups(include_disabled=True)
+        }
+        configs = []
+        for dialog in dialogs:
+            existing = existing_by_chat_id.get(dialog.tg_chat_id)
+            configs.append(
+                GroupConfig(
+                    tg_chat_id=dialog.tg_chat_id,
+                    title=dialog.title,
+                    dialog_type=dialog.dialog_type,
+                    unread_count=dialog.unread_count,
+                    enabled=existing.enabled if existing else False,
+                    category=existing.category if existing else Category.GENERIC,
+                    custom_prompt=existing.custom_prompt if existing else None,
+                    max_messages=existing.max_messages if existing else self.default_max_messages,
+                    max_tokens=existing.max_tokens if existing else self.default_max_tokens,
+                )
             )
-            for dialog in dialogs
-        ]
         return self.repository.sync_dialogs(configs)
 
     def update_group(self, group: GroupConfig) -> GroupConfig:

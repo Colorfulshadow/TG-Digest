@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from src.core.models import Category, GroupConfig, RawMessage
+from src.config.group_config import GroupConfigStore
+from src.core.models import Category, DialogInfo, GroupConfig, RawMessage
 from src.store.db import create_db_engine, init_db
 from src.store.repositories import Repository
 
@@ -42,3 +43,40 @@ def test_repository_upserts_groups_and_cursors(tmp_path):
     assert duplicate == 0
     assert repo.cursor_for(group.id) == 2
     assert repo.enabled_groups()[0].title == "News"
+
+
+def test_dialog_sync_preserves_existing_group_settings(tmp_path):
+    repo = make_repo(tmp_path)
+    repo.upsert_group(
+        GroupConfig(
+            tg_chat_id=-1001,
+            title="Old title",
+            dialog_type="channel",
+            unread_count=1,
+            category=Category.NEWS,
+            enabled=True,
+            custom_prompt="Keep this",
+            max_messages=50,
+            max_tokens=4000,
+        )
+    )
+    store = GroupConfigStore(repo, default_max_messages=200, default_max_tokens=8000)
+
+    synced = store.sync_dialogs(
+        [
+            DialogInfo(
+                tg_chat_id=-1001,
+                title="New title",
+                dialog_type="channel",
+                unread_count=9,
+            )
+        ]
+    )[0]
+
+    assert synced.title == "New title"
+    assert synced.unread_count == 9
+    assert synced.enabled is True
+    assert synced.category == Category.NEWS
+    assert synced.custom_prompt == "Keep this"
+    assert synced.max_messages == 50
+    assert synced.max_tokens == 4000
