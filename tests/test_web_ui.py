@@ -29,6 +29,23 @@ def test_dashboard_loads_and_syncs_demo_dialogs(tmp_path):
     assert len(repo.list_groups()) == 3
 
 
+def test_sync_dialogs_falls_back_to_demo_when_source_unavailable(tmp_path):
+    class MissingSource:
+        async def list_dialogs(self):
+            raise RuntimeError("missing credentials")
+
+    config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'ui-source.sqlite3'}"))
+    engine = create_db_engine(config.database.url)
+    init_db(engine)
+    repo = Repository(engine)
+    client = TestClient(create_app(app_config=config, repository=repo, source=MissingSource()))
+
+    response = client.post("/ui/dialogs/sync")
+
+    assert response.status_code == 200
+    assert len(repo.list_groups()) == 3
+
+
 def test_group_settings_update_from_ui(tmp_path):
     client, repo = client_with_repo(tmp_path)
     client.post("/ui/dialogs/sync")

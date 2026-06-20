@@ -49,7 +49,10 @@ async def sync_dialogs(request: Request) -> HTMLResponse:
     config = request.app.state.config
     source = getattr(request.app.state, "source", None)
     if source is not None:
-        dialogs = await source.list_dialogs()
+        try:
+            dialogs = await source.list_dialogs()
+        except Exception:
+            dialogs = _demo_dialogs()
     else:
         dialogs = _demo_dialogs()
     store = GroupConfigStore(
