@@ -53,7 +53,7 @@ class FakeClient:
         for dialog in self.dialogs:
             yield dialog
 
-    async def iter_messages(self, entity, min_id=0, reverse=True, limit=100):
+    async def iter_messages(self, entity, min_id=0, reverse=False, limit=100):
         candidates = [message for message in self.messages.get(entity, []) if message.id > min_id]
         candidates = sorted(candidates, key=lambda item: item.id, reverse=not reverse)
         for message in candidates[:limit]:
@@ -86,8 +86,8 @@ async def test_fetch_respects_cursor_window_and_limit():
         messages={
             -1001001: [
                 FakeMessage(1, "old cursor"),
-                FakeMessage(2, "kept", chat=FakeChat("public"), date=now),
-                FakeMessage(3, "too old", date=now - timedelta(hours=30)),
+                FakeMessage(2, "too old", date=now - timedelta(hours=30)),
+                FakeMessage(3, "kept", chat=FakeChat("public"), date=now),
                 FakeMessage(4, "also kept", date=now),
             ]
         }
@@ -103,7 +103,34 @@ async def test_fetch_respects_cursor_window_and_limit():
 
     messages = await source.fetch(group, since_id=1)
 
-    assert [message.tg_msg_id for message in messages] == [2, 4]
+    assert [message.tg_msg_id for message in messages] == [3, 4]
     assert messages[0].group_id == 10
-    assert messages[0].link == "https://t.me/public/2"
+    assert messages[0].link == "https://t.me/public/3"
     assert messages[1].link == "https://t.me/c/1001/4"
+
+
+@pytest.mark.asyncio
+async def test_fetch_from_zero_cursor_reads_latest_messages_not_oldest_page():
+    now = datetime.now(UTC)
+    client = FakeClient(
+        messages={
+            -1001001: [
+                FakeMessage(1, "ancient 1", date=now - timedelta(days=365)),
+                FakeMessage(2, "ancient 2", date=now - timedelta(days=300)),
+                FakeMessage(3, "recent 1", date=now),
+                FakeMessage(4, "recent 2", date=now),
+            ]
+        }
+    )
+    source = TelegramSource(client=client, time_window_hours=24, fetch_pause_s=0)
+    group = GroupConfig(
+        id=10,
+        tg_chat_id=-1001001,
+        title="Medical Feed",
+        category=Category.MEDICAL,
+        max_messages=2,
+    )
+
+    messages = await source.fetch(group, since_id=0)
+
+    assert [message.tg_msg_id for message in messages] == [3, 4]

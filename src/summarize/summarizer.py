@@ -48,6 +48,11 @@ class Summarizer:
                 if not messages:
                     return GroupSummary(group=group, headline="No new messages", bullets=[])
                 try:
+                    log.info(
+                        "Group summary started title={} messages={}",
+                        group.title,
+                        len(messages),
+                    )
                     prompt = self.prompt_registry.build(
                         group,
                         messages,
@@ -57,7 +62,15 @@ class Summarizer:
                     result = await self.llm_client.complete(
                         prompt, self.app_config.llm.map_model, stage="map"
                     )
-                    return self._parse_group_summary(group, result.text, result.usage)
+                    summary = self._parse_group_summary(group, result.text, result.usage)
+                    log.info(
+                        "Group summary completed title={} bullets={} tokens={} cost={:.6f}",
+                        group.title,
+                        len(summary.bullets),
+                        result.usage.total_tokens,
+                        result.usage.cost_usd,
+                    )
+                    return summary
                 except Exception as exc:
                     log.warning("Group summary failed group={} error={}", group.title, exc)
                     return GroupSummary(
@@ -86,6 +99,11 @@ class Summarizer:
             ensure_ascii=False,
         )
         try:
+            log.info(
+                "Daily reduce started groups={} bullets={}",
+                len(summaries),
+                sum(len(summary.bullets) for summary in summaries),
+            )
             prompt = self.prompt_registry.reduce_prompt(
                 summaries_json,
                 top_n=self.app_config.report.top_n,
@@ -95,7 +113,15 @@ class Summarizer:
                 self.app_config.llm.reduce_model,
                 stage="reduce",
             )
-            return self._parse_daily_report(summaries, result.text, result.usage)
+            report = self._parse_daily_report(summaries, result.text, result.usage)
+            log.info(
+                "Daily reduce completed top_items={} sections={} tokens={} cost={:.6f}",
+                len(report.top_items),
+                len(report.sections),
+                result.usage.total_tokens,
+                result.usage.cost_usd,
+            )
+            return report
         except Exception as exc:
             log.warning("Reduce summary failed error={}", exc)
             return self._fallback_report(summaries)

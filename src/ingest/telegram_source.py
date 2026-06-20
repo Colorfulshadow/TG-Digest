@@ -79,16 +79,24 @@ class TelegramSource:
     ) -> list[RawMessage]:
         cutoff = datetime.now(UTC) - timedelta(hours=self.time_window_hours)
         messages: list[RawMessage] = []
+        log.debug(
+            "Fetching Telegram messages group={} since_id={} limit={} cutoff={}",
+            group.title,
+            since_id,
+            group.max_messages,
+            cutoff.isoformat(),
+        )
         async for message in client.iter_messages(
             group.tg_chat_id,
             min_id=since_id,
-            reverse=True,
             limit=group.max_messages,
         ):
             msg_id = int(getattr(message, "id", 0) or 0)
+            if msg_id <= since_id:
+                break
             msg_date = self._message_datetime(getattr(message, "date", None))
             if msg_date < cutoff:
-                continue
+                break
             text = (
                 getattr(message, "message", None) or getattr(message, "text", None) or ""
             ).strip()
@@ -104,6 +112,7 @@ class TelegramSource:
                     meta={"has_media": bool(getattr(message, "media", None))},
                 )
             )
+        messages.sort(key=lambda item: item.tg_msg_id)
         if self.fetch_pause_s > 0:
             await asyncio.sleep(self.fetch_pause_s)
         log.info("Fetched {} Telegram messages for group={}", len(messages), group.title)
