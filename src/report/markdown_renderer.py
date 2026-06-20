@@ -12,19 +12,19 @@ class MarkdownReportRenderer:
             "",
             f"Generated: {report.generated_at.isoformat()}",
             "",
-            "## Today Must Read",
+            "## 今日必读",
             "",
         ]
         if report.top_items:
             for index, item in enumerate(report.top_items, start=1):
                 lines.extend(_item_lines(item, prefix=f"{index}. "))
         else:
-            lines.append("No must-read items.")
+            lines.append("暂无今日必读。")
         lines.append("")
         for category, items in report.sections.items():
-            lines.extend([f"## {category.title()}", ""])
+            lines.extend([f"## {category}", ""])
             if not items:
-                lines.append("No items.")
+                lines.append("暂无内容。")
             for item in items:
                 lines.extend(_item_lines(item, prefix="- "))
             lines.append("")

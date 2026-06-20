@@ -98,10 +98,10 @@ class DeliverConfig(BaseModel):
 class CostConfig(BaseModel):
     daily_budget_usd: float = 1.0
     warn_ratio: float = 0.8
-    map_input_per_1k: float = 0.0
-    map_output_per_1k: float = 0.0
-    reduce_input_per_1k: float = 0.0
-    reduce_output_per_1k: float = 0.0
+    map_input_per_1k: float = 0.00013
+    map_output_per_1k: float = 0.00028
+    reduce_input_per_1k: float = 0.0016
+    reduce_output_per_1k: float = 0.003135
 
 
 class LimitsConfig(BaseModel):

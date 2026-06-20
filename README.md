@@ -150,6 +150,18 @@ The checked-in default model split is:
 - `deepseek-ai/DeepSeek-V4-Flash` for map summaries
 - `deepseek-ai/DeepSeek-V4-Pro` for final reduce reports
 
+## Cost Estimates
+
+The UI cost panel reads token usage from the `usage` table and estimates spend with the
+per-1k-token rates in `config/settings.yaml`. The checked-in defaults match the SiliconFlow
+USD prices for the default models as of 2026-06-20:
+
+- map / `deepseek-ai/DeepSeek-V4-Flash`: input `$0.00013` per 1k tokens, output `$0.00028` per 1k tokens
+- reduce / `deepseek-ai/DeepSeek-V4-Pro`: input `$0.0016` per 1k tokens, output `$0.003135` per 1k tokens
+
+Existing historical runs are not rewritten when rates change. If an older usage row has tokens but
+stored cost is `0`, the UI marks it with `*` and estimates it with the current rates.
+
 ## Delivery
 
 Delivery channels are configured in `config/settings.yaml`:

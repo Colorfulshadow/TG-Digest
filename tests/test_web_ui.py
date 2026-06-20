@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
-from src.core.models import Category, GroupConfig
+from src.core.models import Category, GroupConfig, Usage
 from src.store.db import create_db_engine, init_db
 from src.store.repositories import Repository
 from src.web.app import create_app
@@ -114,6 +114,23 @@ def test_run_now_creates_demo_report(tmp_path):
 
     assert response.status_code == 200
     assert repo.latest_report() is not None
+
+
+def test_cost_panel_estimates_legacy_zero_cost_usage(tmp_path):
+    client, repo = client_with_repo(tmp_path)
+    run = repo.create_run()
+    repo.save_usage(
+        run.id,
+        "reduce",
+        "deepseek-ai/DeepSeek-V4-Pro",
+        Usage(prompt_tokens=1000, completion_tokens=1000, cost_usd=0.0),
+    )
+
+    response = client.get("/ui/costs")
+
+    assert response.status_code == 200
+    assert "$0.0047" in response.text
+    assert "按当前单价估算" in response.text
 
 
 def test_credentials_panel_is_write_only(tmp_path):

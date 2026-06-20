@@ -77,6 +77,10 @@ class Summarizer:
         return await asyncio.gather(*(summarize_group(group) for group in groups))
 
     async def reduce(self, summaries: list[GroupSummary]) -> DailyReport:
+        if not _has_reportable_content(summaries):
+            log.info("No reportable messages in this run; returning empty daily report")
+            return self._empty_report(summaries)
+
         summaries_json = json.dumps(
             [summary.model_dump(mode="json") for summary in summaries],
             ensure_ascii=False,
@@ -98,11 +102,11 @@ class Summarizer:
 
     def _parse_group_summary(self, group: GroupConfig, text: str, usage: Usage) -> GroupSummary:
         data = _json_loads(text)
-        bullets = [
-            _item_from_dict(item, fallback_category=group.category, group_title=group.title)
-            for item in data.get("bullets", [])
-            if isinstance(item, dict)
-        ]
+        bullets = _items_from_dicts(
+            data.get("bullets", []),
+            fallback_category=group.category,
+            group_title=group.title,
+        )
         return GroupSummary(
             group=group,
             headline=str(data.get("headline") or group.title),
@@ -117,26 +121,26 @@ class Summarizer:
         self, summaries: list[GroupSummary], text: str, usage: Usage
     ) -> DailyReport:
         data = _json_loads(text)
-        top_items = [
-            _item_from_dict(item, fallback_category=Category.GENERIC)
-            for item in data.get("top_items", [])
-            if isinstance(item, dict)
-        ][: self.app_config.report.top_n]
+        top_items = _items_from_dicts(
+            data.get("top_items", []),
+            fallback_category=Category.GENERIC,
+        )[: self.app_config.report.top_n]
         sections: dict[str, list[ReportItem]] = {}
         raw_sections = data.get("sections", {})
         if isinstance(raw_sections, dict):
             for category, items in raw_sections.items():
-                sections[str(category)] = [
-                    _item_from_dict(item, fallback_category=_safe_category(category))
-                    for item in items
-                    if isinstance(item, dict)
-                ]
+                section_items = _items_from_dicts(
+                    items,
+                    fallback_category=_safe_category(category),
+                )
+                if section_items:
+                    sections[str(category)] = section_items
         if not sections:
             sections = _sections_from_summaries(summaries)
         if not top_items:
             top_items = _top_items_from_sections(sections, self.app_config.report.top_n)
         return DailyReport(
-            title=str(data.get("title") or "TG-Digest Morning Brief"),
+            title=str(data.get("title") or "TG-Digest 每日简报"),
             top_items=top_items,
             sections=sections,
             group_summaries=summaries,
@@ -146,9 +150,18 @@ class Summarizer:
     def _fallback_report(self, summaries: list[GroupSummary]) -> DailyReport:
         sections = _sections_from_summaries(summaries)
         return DailyReport(
-            title="TG-Digest Morning Brief",
+            title="TG-Digest 每日简报",
             top_items=_top_items_from_sections(sections, self.app_config.report.top_n),
             sections=sections,
+            group_summaries=summaries,
+            usage=combine_usage([summary.usage for summary in summaries]),
+        )
+
+    def _empty_report(self, summaries: list[GroupSummary]) -> DailyReport:
+        return DailyReport(
+            title="今日暂无新消息",
+            top_items=[],
+            sections={},
             group_summaries=summaries,
             usage=combine_usage([summary.usage for summary in summaries]),
         )
@@ -163,18 +176,44 @@ def _json_loads(text: str) -> dict[str, Any]:
     return cast(dict[str, Any], json.loads(stripped))
 
 
+def _items_from_dicts(
+    value: Any,
+    *,
+    fallback_category: Category,
+    group_title: str | None = None,
+) -> list[ReportItem]:
+    if not isinstance(value, list):
+        return []
+    items: list[ReportItem] = []
+    for raw_item in value:
+        if not isinstance(raw_item, dict):
+            continue
+        item = _item_from_dict(
+            raw_item,
+            fallback_category=fallback_category,
+            group_title=group_title,
+        )
+        if item is not None:
+            items.append(item)
+    return items
+
+
 def _item_from_dict(
     item: dict[str, Any],
     *,
     fallback_category: Category,
     group_title: str | None = None,
-) -> ReportItem:
+) -> ReportItem | None:
+    title = item.get("title") or item.get("headline") or item.get("name")
+    summary = item.get("summary") or item.get("content") or item.get("description")
+    if not title and not summary:
+        return None
     links = item.get("links") or []
     if isinstance(links, str):
         links = [links]
     return ReportItem(
-        title=str(item.get("title") or "Untitled"),
-        summary=str(item.get("summary") or ""),
+        title=str(title or summary)[:80],
+        summary=str(summary or ""),
         importance=int(item.get("importance") or 3),
         category=_safe_category(item.get("category"), fallback_category),
         links=[str(link) for link in links],
@@ -203,3 +242,7 @@ def _sections_from_summaries(summaries: list[GroupSummary]) -> dict[str, list[Re
 def _top_items_from_sections(sections: dict[str, list[ReportItem]], top_n: int) -> list[ReportItem]:
     items = [item for section_items in sections.values() for item in section_items]
     return sorted(items, key=lambda item: item.importance)[:top_n]
+
+
+def _has_reportable_content(summaries: list[GroupSummary]) -> bool:
+    return any(summary.bullets for summary in summaries)

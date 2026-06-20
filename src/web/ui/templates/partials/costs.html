@@ -21,7 +21,12 @@
           <tr class="border-t border-stone-200 dark:border-slate-800">
             <td class="py-2">#{{ run.id }}</td>
             <td>{{ run.prompt_tokens + run.completion_tokens }}</td>
-            <td>${{ "%.4f"|format(run.cost_usd) }}</td>
+            <td>
+              ${{ "%.4f"|format(run.cost_usd) }}
+              {% if run.estimated_cost %}
+                <span class="text-xs text-amber-600 dark:text-amber-300" title="历史记录未写入费用，按当前单价估算">*</span>
+              {% endif %}
+            </td>
             <td>{{ run.elapsed_ms }}ms</td>
           </tr>
         {% else %}
@@ -30,4 +35,5 @@
       </tbody>
     </table>
   </div>
+  <p class="mt-3 text-xs text-slate-500 dark:text-slate-400">带 * 的费用为历史 token 记录按当前单价估算。</p>
 </div>

@@ -38,6 +38,7 @@ def test_renderers_produce_expected_formats():
     json_text = JsonReportRenderer().render(report)
 
     assert "# Daily" in markdown
+    assert "今日必读" in markdown
     assert "跳回原文" in html
     assert '"title": "Daily"' in json_text
 

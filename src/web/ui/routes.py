@@ -27,6 +27,7 @@ from src.core.runtime import (
     real_pipeline_ready,
 )
 from src.ingest.login import complete_login, request_code
+from src.llm.usage import estimate_cost
 
 router = APIRouter()
 templates = Jinja2Templates(directory=str(Path("src/web/ui/templates")))
@@ -256,11 +257,10 @@ def _context(
     repo = request.app.state.repo
     config = request.app.state.config
     secrets = request.app.state.secrets
-    llm_overrides = repo.get_setting("llm")
-    cost_overrides = repo.get_setting("cost")
-    runs = _run_summaries(repo)
-    daily_budget = float(cost_overrides.get("daily_budget_usd", config.cost.daily_budget_usd))
-    daily_cost = repo.daily_cost()
+    runtime_config = config_with_overrides(config, repo)
+    runs = _run_summaries(repo, runtime_config.cost)
+    daily_budget = runtime_config.cost.daily_budget_usd
+    daily_cost = _daily_cost_from_runs(runs)
     group_view = _group_view(repo.list_groups(), group_query)
     return {
         "request": request,
@@ -275,13 +275,13 @@ def _context(
         "group_has_more": group_view["has_more"],
         "categories": list(Category),
         "llm_settings": {
-            "map_model": llm_overrides.get("map_model", config.llm.map_model),
-            "reduce_model": llm_overrides.get("reduce_model", config.llm.reduce_model),
-            "max_concurrency": llm_overrides.get("max_concurrency", config.llm.max_concurrency),
+            "map_model": runtime_config.llm.map_model,
+            "reduce_model": runtime_config.llm.reduce_model,
+            "max_concurrency": runtime_config.llm.max_concurrency,
         },
         "cost_settings": {
             "daily_budget_usd": daily_budget,
-            "warn_ratio": cost_overrides.get("warn_ratio", config.cost.warn_ratio),
+            "warn_ratio": runtime_config.cost.warn_ratio,
         },
         "credential_sections": _credential_sections(secrets),
         "credential_notice": credential_notice,
@@ -358,10 +358,11 @@ def _group_view(groups: list[GroupConfig], query: str) -> dict[str, Any]:
     }
 
 
-def _run_summaries(repo) -> list[dict[str, Any]]:
+def _run_summaries(repo, cost_config) -> list[dict[str, Any]]:
     rows = []
     for run in repo.recent_runs(limit=20):
         usages = repo.usage_for_run(run.id) if run.id is not None else []
+        usage_costs = [_usage_cost(item, cost_config) for item in usages]
         rows.append(
             {
                 "id": run.id,
@@ -371,11 +372,38 @@ def _run_summaries(repo) -> list[dict[str, Any]]:
                 "error": run.error,
                 "prompt_tokens": sum(item.prompt_tokens for item in usages),
                 "completion_tokens": sum(item.completion_tokens for item in usages),
-                "cost_usd": sum(item.cost_usd for item in usages),
+                "cost_usd": sum(usage_costs),
+                "estimated_cost": any(_uses_estimated_cost(item) for item in usages),
                 "elapsed_ms": sum(item.elapsed_ms for item in usages),
             }
         )
     return rows
+
+
+def _usage_cost(item, cost_config) -> float:
+    if item.cost_usd:
+        return float(item.cost_usd)
+    if not _uses_estimated_cost(item):
+        return 0.0
+    usage = Usage(
+        prompt_tokens=item.prompt_tokens,
+        completion_tokens=item.completion_tokens,
+        elapsed_ms=item.elapsed_ms,
+    )
+    return estimate_cost(item.stage, usage, cost_config)
+
+
+def _uses_estimated_cost(item) -> bool:
+    return not item.cost_usd and (item.prompt_tokens > 0 or item.completion_tokens > 0)
+
+
+def _daily_cost_from_runs(runs: list[dict[str, Any]]) -> float:
+    today = date.today()
+    return sum(
+        float(run["cost_usd"])
+        for run in runs
+        if run["started_at"] and run["started_at"].date() == today
+    )
 
 
 def _demo_dialogs() -> list[DialogInfo]:
