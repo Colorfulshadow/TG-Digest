@@ -13,6 +13,7 @@ database:
   url: "sqlite:///data/db/tg_digest.sqlite3"
 
 llm:
+  litellm_provider: "openai"
   map_model: "deepseek-ai/DeepSeek-V4-Flash"
   reduce_model: "deepseek-ai/DeepSeek-V4-Pro"
   max_concurrency: 4

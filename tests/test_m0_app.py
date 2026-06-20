@@ -1,12 +1,24 @@
 from fastapi.testclient import TestClient
 
-from src.config.settings import AppConfig, DatabaseConfig
+from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
 from src.web.app import create_app
+
+
+def empty_secrets() -> SecretSettings:
+    return SecretSettings(
+        TG_API_ID="",
+        TG_API_HASH="",
+        TG_PHONE="",
+        TG_BOT_TOKEN="",
+        TG_TARGET_CHAT_ID="",
+        LLM_API_KEY="",
+        LLM_BASE_URL="",
+    )
 
 
 def test_healthz_works_with_empty_config(tmp_path):
     config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'test.sqlite3'}"))
-    client = TestClient(create_app(app_config=config))
+    client = TestClient(create_app(app_config=config, secret_settings=empty_secrets()))
 
     response = client.get("/healthz")
 
@@ -16,7 +28,7 @@ def test_healthz_works_with_empty_config(tmp_path):
 
 def test_status_does_not_require_secrets(tmp_path):
     config = AppConfig(database=DatabaseConfig(url=f"sqlite:///{tmp_path / 'test.sqlite3'}"))
-    client = TestClient(create_app(app_config=config))
+    client = TestClient(create_app(app_config=config, secret_settings=empty_secrets()))
 
     response = client.get("/api/status")
 

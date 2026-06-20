@@ -122,6 +122,7 @@ Set models in the UI or `config/settings.yaml`:
 
 ```yaml
 llm:
+  litellm_provider: "openai"
   map_model: "provider/model"
   reduce_model: "provider/model"
 ```

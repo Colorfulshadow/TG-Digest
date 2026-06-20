@@ -22,8 +22,10 @@ def create_app(
     orchestrator: Orchestrator | None = None,
     scheduler_controller=None,
 ) -> FastAPI:
-    app_config = app_config or get_app_config()
-    secret_settings = secret_settings or get_secret_settings()
+    if app_config is None:
+        app_config = get_app_config()
+    if secret_settings is None:
+        secret_settings = get_secret_settings()
     if repository is None:
         engine = create_db_engine(app_config.database.url)
         init_db(engine)

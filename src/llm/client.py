@@ -16,6 +16,14 @@ class MissingLLMCredentialsError(RuntimeError):
     """Raised when a real LLM call is attempted without configured credentials."""
 
 
+def litellm_model_name(model: str, provider: str | None) -> str:
+    model = model.strip()
+    provider = (provider or "").strip().strip("/")
+    if not provider or model.startswith(f"{provider}/"):
+        return model
+    return f"{provider}/{model}"
+
+
 class LiteLLMClient:
     def __init__(self, app_config: AppConfig, secrets: SecretSettings) -> None:
         self.app_config = app_config
@@ -33,7 +41,7 @@ class LiteLLMClient:
 
         started = time.perf_counter()
         response = await acompletion(
-            model=model,
+            model=litellm_model_name(model, self.app_config.llm.litellm_provider),
             messages=messages,
             api_key=api_key,
             api_base=base_url,

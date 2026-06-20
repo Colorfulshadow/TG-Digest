@@ -32,7 +32,7 @@ class TelegramSource:
         time_window_hours: int = 24,
         fetch_pause_s: float = 1.0,
     ) -> None:
-        self.secrets = secrets or SecretSettings()
+        self.secrets = secrets
         self.client = client
         self.session_path = Path(session_path)
         self.time_window_hours = time_window_hours
@@ -115,15 +115,16 @@ class TelegramSource:
             yield self.client
             return
 
-        api_id = self.secrets.reveal("tg_api_id")
-        api_hash = self.secrets.reveal("tg_api_hash")
+        secrets = self.secrets or SecretSettings()
+        api_id = secrets.reveal("tg_api_id")
+        api_hash = secrets.reveal("tg_api_hash")
         if not api_id or not api_hash:
             raise MissingTelegramCredentialsError(
                 "TG_API_ID and TG_API_HASH are required for real Telegram access"
             )
 
         self.session_path.parent.mkdir(parents=True, exist_ok=True)
-        proxy = telethon_proxy_tuple(proxy_for(self.secrets, "tg"))
+        proxy = telethon_proxy_tuple(proxy_for(secrets, "tg"))
         client = TelegramClient(str(self.session_path), int(api_id), api_hash, proxy=proxy)
         await client.connect()
         try:

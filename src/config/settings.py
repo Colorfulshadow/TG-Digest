@@ -69,8 +69,9 @@ class DatabaseConfig(BaseModel):
 
 
 class LLMConfig(BaseModel):
-    map_model: str = "deepseek-ai/DeepSeek-V3.2"
-    reduce_model: str = "deepseek-ai/DeepSeek-V3.2"
+    litellm_provider: str = "openai"
+    map_model: str = "deepseek-ai/DeepSeek-V4-Flash"
+    reduce_model: str = "deepseek-ai/DeepSeek-V4-Pro"
     max_concurrency: int = 4
     request_timeout_s: int = 120
     enable_prompt_cache: bool = True
