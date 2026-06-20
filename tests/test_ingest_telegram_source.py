@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from telethon.tl.types import DocumentAttributeSticker
 
 from src.core.models import Category, GroupConfig
 from src.ingest.telegram_source import TelegramSource
@@ -45,6 +46,12 @@ class FakeMessage:
         self.mentioned = False
 
 
+class FakeDocument:
+    def __init__(self, mime_type: str, attributes=None) -> None:
+        self.mime_type = mime_type
+        self.attributes = attributes or []
+
+
 class FakeMe:
     id = 99
     username = "me_user"
@@ -56,6 +63,7 @@ class FakeClient:
     def __init__(self, dialogs=None, messages=None) -> None:
         self.dialogs = dialogs or []
         self.messages = messages or {}
+        self.download_calls = 0
 
     async def iter_dialogs(self):
         for dialog in self.dialogs:
@@ -69,6 +77,10 @@ class FakeClient:
         candidates = sorted(candidates, key=lambda item: item.id, reverse=not reverse)
         for message in candidates[:limit]:
             yield message
+
+    async def download_media(self, message, file):
+        self.download_calls += 1
+        return file
 
 
 @pytest.mark.asyncio
@@ -160,3 +172,24 @@ async def test_fetch_from_zero_cursor_reads_latest_messages_not_oldest_page():
     messages = await source.fetch(group, since_id=0)
 
     assert [message.tg_msg_id for message in messages] == [3, 4]
+
+
+@pytest.mark.asyncio
+async def test_fetch_marks_stickers_without_downloading_them():
+    now = datetime.now(UTC)
+    sticker = FakeMessage(5, "", date=now)
+    sticker.media = object()
+    sticker.document = FakeDocument(
+        "image/webp",
+        attributes=[DocumentAttributeSticker(alt="🙂", stickerset=None)],
+    )
+    client = FakeClient(messages={-1001001: [sticker]})
+    source = TelegramSource(client=client, time_window_hours=24, fetch_pause_s=0)
+    group = GroupConfig(id=10, tg_chat_id=-1001001, title="Chat", category=Category.GROUPCHAT)
+
+    messages = await source.fetch(group, since_id=0)
+
+    assert messages[0].meta["media_kind"] == "sticker"
+    assert messages[0].meta["is_sticker"] is True
+    assert "media_path" not in messages[0].meta
+    assert client.download_calls == 0

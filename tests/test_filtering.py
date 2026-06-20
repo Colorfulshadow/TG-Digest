@@ -59,3 +59,14 @@ def test_dedup_keeps_distinct_media_messages_with_empty_text():
     )
 
     assert [message.tg_msg_id for message in messages] == [10, 11]
+
+
+def test_noise_filter_drops_stickers_before_media_preservation():
+    messages = FilterChain([NoiseFilter(), DedupFilter()]).apply(
+        [
+            raw(12, "", has_media=True, media_kind="sticker", is_sticker=True),
+            raw(13, "", has_media=True, media_kind="image"),
+        ]
+    )
+
+    assert [message.tg_msg_id for message in messages] == [13]

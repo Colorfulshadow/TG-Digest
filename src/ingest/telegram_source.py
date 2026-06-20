@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from telethon import TelegramClient, utils
 from telethon.errors import FloodWaitError
+from telethon.tl.types import DocumentAttributeCustomEmoji, DocumentAttributeSticker
 
 from src.config.proxy import proxy_for, telethon_proxy_tuple
 from src.config.settings import SecretSettings
@@ -236,6 +237,8 @@ class TelegramSource:
             meta["grouped_id"] = str(grouped_id)
         kind = self._media_kind(message)
         meta["media_kind"] = kind
+        if kind == "sticker":
+            meta["is_sticker"] = True
         webpage = getattr(media, "webpage", None)
         if webpage is not None:
             meta["webpage"] = {
@@ -266,6 +269,8 @@ class TelegramSource:
 
     @staticmethod
     def _media_kind(message: Any) -> str:
+        if TelegramSource._is_sticker(message):
+            return "sticker"
         if getattr(message, "photo", None) is not None:
             return "image"
         if getattr(message, "video", None) is not None:
@@ -280,6 +285,17 @@ class TelegramSource:
         if getattr(media, "webpage", None) is not None:
             return "webpage"
         return "media"
+
+    @staticmethod
+    def _is_sticker(message: Any) -> bool:
+        if getattr(message, "sticker", None) is not None:
+            return True
+        document = getattr(message, "document", None)
+        for attribute in getattr(document, "attributes", []) or []:
+            if isinstance(attribute, DocumentAttributeSticker | DocumentAttributeCustomEmoji):
+                return True
+        mime_type = str(getattr(document, "mime_type", "") or "")
+        return mime_type in {"application/x-tgsticker", "application/x-tgsticker-json"}
 
     @staticmethod
     def _message_link(tg_chat_id: int, message: Any) -> str | None:
