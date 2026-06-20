@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from collections import defaultdict
+from typing import Any
+
+from src.config.settings import AppConfig
+from src.core.interfaces import LLMClient
+from src.core.logging import get_logger
+from src.core.models import (
+    Category,
+    CleanMessage,
+    DailyReport,
+    GroupConfig,
+    GroupSummary,
+    ReportItem,
+    Usage,
+)
+from src.llm.prompts import PromptRegistry
+from src.llm.usage import combine_usage
+
+log = get_logger("summarize")
+
+
+class Summarizer:
+    def __init__(
+        self,
+        prompt_registry: PromptRegistry,
+        llm_client: LLMClient,
+        app_config: AppConfig,
+        *,
+        username: str = "",
+    ) -> None:
+        self.prompt_registry = prompt_registry
+        self.llm_client = llm_client
+        self.app_config = app_config
+        self.username = username
+
+    async def map(
+        self, groups: list[GroupConfig], messages_by_group: dict[int, list[CleanMessage]]
+    ) -> list[GroupSummary]:
+        semaphore = asyncio.Semaphore(self.app_config.llm.max_concurrency)
+
+        async def summarize_group(group: GroupConfig) -> GroupSummary:
+            async with semaphore:
+                messages = messages_by_group.get(group.id or group.tg_chat_id, [])
+                if not messages:
+                    return GroupSummary(group=group, headline="No new messages", bullets=[])
+                try:
+                    prompt = self.prompt_registry.build(
+                        group,
+                        messages,
+                        username=self.username,
+                        time_window=f"{self.app_config.schedule.time_window_hours}h",
+                    )
+                    result = await self.llm_client.complete(
+                        prompt, self.app_config.llm.map_model, stage="map"
+                    )
+                    return self._parse_group_summary(group, result.text, result.usage)
+                except Exception as exc:
+                    log.warning("Group summary failed group={} error={}", group.title, exc)
+                    return GroupSummary(
+                        group=group,
+                        headline="Summary failed",
+                        bullets=[
+                            ReportItem(
+                                title=f"{group.title} summary failed",
+                                summary="This group could not be summarized in this run.",
+                                category=group.category,
+                                group_title=group.title,
+                            )
+                        ],
+                        error=str(exc),
+                    )
+
+        return await asyncio.gather(*(summarize_group(group) for group in groups))
+
+    async def reduce(self, summaries: list[GroupSummary]) -> DailyReport:
+        summaries_json = json.dumps(
+            [summary.model_dump(mode="json") for summary in summaries],
+            ensure_ascii=False,
+        )
+        try:
+            prompt = self.prompt_registry.reduce_prompt(
+                summaries_json,
+                top_n=self.app_config.report.top_n,
+            )
+            result = await self.llm_client.complete(
+                prompt,
+                self.app_config.llm.reduce_model,
+                stage="reduce",
+            )
+            return self._parse_daily_report(summaries, result.text, result.usage)
+        except Exception as exc:
+            log.warning("Reduce summary failed error={}", exc)
+            return self._fallback_report(summaries)
+
+    def _parse_group_summary(self, group: GroupConfig, text: str, usage: Usage) -> GroupSummary:
+        data = _json_loads(text)
+        bullets = [
+            _item_from_dict(item, fallback_category=group.category, group_title=group.title)
+            for item in data.get("bullets", [])
+            if isinstance(item, dict)
+        ]
+        return GroupSummary(
+            group=group,
+            headline=str(data.get("headline") or group.title),
+            bullets=bullets,
+            key_items=[str(item) for item in data.get("key_items", [])],
+            links=[str(item) for item in data.get("links", [])],
+            raw_text=text,
+            usage=usage,
+        )
+
+    def _parse_daily_report(
+        self, summaries: list[GroupSummary], text: str, usage: Usage
+    ) -> DailyReport:
+        data = _json_loads(text)
+        top_items = [
+            _item_from_dict(item, fallback_category=Category.GENERIC)
+            for item in data.get("top_items", [])
+            if isinstance(item, dict)
+        ][: self.app_config.report.top_n]
+        sections: dict[str, list[ReportItem]] = {}
+        raw_sections = data.get("sections", {})
+        if isinstance(raw_sections, dict):
+            for category, items in raw_sections.items():
+                sections[str(category)] = [
+                    _item_from_dict(item, fallback_category=_safe_category(category))
+                    for item in items
+                    if isinstance(item, dict)
+                ]
+        if not sections:
+            sections = _sections_from_summaries(summaries)
+        if not top_items:
+            top_items = _top_items_from_sections(sections, self.app_config.report.top_n)
+        return DailyReport(
+            title=str(data.get("title") or "TG-Digest Morning Brief"),
+            top_items=top_items,
+            sections=sections,
+            group_summaries=summaries,
+            usage=combine_usage([*(summary.usage for summary in summaries), usage]),
+        )
+
+    def _fallback_report(self, summaries: list[GroupSummary]) -> DailyReport:
+        sections = _sections_from_summaries(summaries)
+        return DailyReport(
+            title="TG-Digest Morning Brief",
+            top_items=_top_items_from_sections(sections, self.app_config.report.top_n),
+            sections=sections,
+            group_summaries=summaries,
+            usage=combine_usage([summary.usage for summary in summaries]),
+        )
+
+
+def _json_loads(text: str) -> dict[str, Any]:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.strip("`")
+        if stripped.lower().startswith("json"):
+            stripped = stripped[4:].strip()
+    return json.loads(stripped)
+
+
+def _item_from_dict(
+    item: dict[str, Any],
+    *,
+    fallback_category: Category,
+    group_title: str | None = None,
+) -> ReportItem:
+    links = item.get("links") or []
+    if isinstance(links, str):
+        links = [links]
+    return ReportItem(
+        title=str(item.get("title") or "Untitled"),
+        summary=str(item.get("summary") or ""),
+        importance=int(item.get("importance") or 3),
+        category=_safe_category(item.get("category"), fallback_category),
+        links=[str(link) for link in links],
+        mentions_me=bool(item.get("mentions_me", False)),
+        group_title=str(item.get("group_title") or group_title)
+        if item.get("group_title") or group_title
+        else None,
+    )
+
+
+def _safe_category(value: Any, fallback: Category = Category.GENERIC) -> Category:
+    try:
+        return Category(str(value))
+    except Exception:
+        return fallback
+
+
+def _sections_from_summaries(summaries: list[GroupSummary]) -> dict[str, list[ReportItem]]:
+    grouped: dict[str, list[ReportItem]] = defaultdict(list)
+    for summary in summaries:
+        for item in summary.bullets:
+            grouped[item.category.value].append(item)
+    return dict(grouped)
+
+
+def _top_items_from_sections(sections: dict[str, list[ReportItem]], top_n: int) -> list[ReportItem]:
+    items = [item for section_items in sections.values() for item in section_items]
+    return sorted(items, key=lambda item: item.importance)[:top_n]

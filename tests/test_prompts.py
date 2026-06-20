@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from src.core.models import Category, CleanMessage, GroupConfig
+from src.llm.prompts import PromptRegistry
+
+
+def test_prompt_registry_builds_base_category_and_messages():
+    registry = PromptRegistry()
+    group = GroupConfig(
+        tg_chat_id=-1001,
+        title="Medical",
+        category=Category.MEDICAL,
+        max_tokens=100,
+    )
+    message = CleanMessage(
+        tg_chat_id=-1001,
+        tg_msg_id=9,
+        sender="alice",
+        text="New guideline update",
+        ts=datetime.now(UTC),
+        link="https://t.me/c/1/9",
+    )
+
+    prompt = registry.build(group, [message], username="me")
+
+    assert "Medical-channel focus" in prompt[0]["content"]
+    assert "New guideline update" in prompt[1]["content"]
+    assert "https://t.me/c/1/9" in prompt[1]["content"]
+
+
+def test_custom_prompt_replaces_category_template():
+    registry = PromptRegistry()
+    group = GroupConfig(
+        tg_chat_id=-1001,
+        title="Custom",
+        category=Category.NEWS,
+        custom_prompt="Custom focus for {group_title}",
+    )
+
+    prompt = registry.build(group, [], username="")
+
+    assert "Custom focus for Custom" in prompt[0]["content"]
+    assert "News-channel focus" not in prompt[0]["content"]
