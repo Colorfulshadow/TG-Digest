@@ -67,6 +67,18 @@ Non-secret defaults live in `config/settings.yaml`:
 
 The management UI can persist runtime overrides for LLM and budget settings in the database.
 
+## Proxy
+
+For networks that require a local VPN/proxy, configure proxy URLs in `.env`.
+
+```dotenv
+PROXY_URL=
+TG_PROXY_URL=socks://127.0.0.1:10808
+LLM_PROXY_URL=http://127.0.0.1:10808
+```
+
+`TG_PROXY_URL` is used by Telethon. `LLM_PROXY_URL` is applied to LiteLLM/OpenAI-compatible HTTP calls and optional HTTP delivery clients. If a channel-specific value is empty, `PROXY_URL` is used as the fallback.
+
 ## First Telegram Login
 
 Telegram user collection requires a one-time MTProto session.

@@ -7,6 +7,7 @@ from pathlib import Path
 from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 
+from src.config.proxy import proxy_for, telethon_proxy_tuple
 from src.config.settings import get_secret_settings, mask
 from src.core.logging import get_logger
 
@@ -25,7 +26,8 @@ async def login() -> None:
 
     session_path = Path("data/session/tg_digest")
     session_path.parent.mkdir(parents=True, exist_ok=True)
-    client = TelegramClient(str(session_path), int(api_id), api_hash)
+    proxy = telethon_proxy_tuple(proxy_for(secrets, "tg"))
+    client = TelegramClient(str(session_path), int(api_id), api_hash, proxy=proxy)
     await client.connect()
     try:
         if await client.is_user_authorized():

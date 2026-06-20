@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import httpx
 
+from src.config.proxy import proxy_for
 from src.config.settings import SecretSettings
 from src.core.models import DailyReport
 
@@ -26,5 +27,8 @@ class NtfyDeliverer:
         if self.client:
             await self.client.post(url, content=body, headers=headers)
             return
-        async with httpx.AsyncClient(timeout=20) as client:
+        proxy = proxy_for(self.secrets, "llm")
+        async with httpx.AsyncClient(
+            timeout=20, proxy=proxy.httpx_url if proxy else None
+        ) as client:
             await client.post(url, content=body, headers=headers)

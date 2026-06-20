@@ -6,6 +6,7 @@ from typing import Any
 from litellm import acompletion
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from src.config.proxy import apply_http_proxy_env, proxy_for
 from src.config.settings import AppConfig, SecretSettings
 from src.core.models import LLMResult, Usage
 from src.llm.usage import estimate_cost
@@ -19,6 +20,7 @@ class LiteLLMClient:
     def __init__(self, app_config: AppConfig, secrets: SecretSettings) -> None:
         self.app_config = app_config
         self.secrets = secrets
+        apply_http_proxy_env(proxy_for(secrets, "llm"))
 
     @retry(wait=wait_exponential(multiplier=1, min=1, max=20), stop=stop_after_attempt(3))
     async def complete(self, messages: list[dict[str, str]], model: str, **opts: Any) -> LLMResult:

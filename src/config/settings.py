@@ -16,6 +16,7 @@ class SecretSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
         env_file_encoding="utf-8",
+        env_ignore_empty=True,
         extra="ignore",
         populate_by_name=True,
     )
@@ -27,6 +28,9 @@ class SecretSettings(BaseSettings):
     tg_target_chat_id: SecretStr | None = Field(default=None, alias="TG_TARGET_CHAT_ID")
     llm_api_key: SecretStr | None = Field(default=None, alias="LLM_API_KEY")
     llm_base_url: SecretStr | None = Field(default=None, alias="LLM_BASE_URL")
+    proxy_url: SecretStr | None = Field(default=None, alias="PROXY_URL")
+    tg_proxy_url: SecretStr | None = Field(default=None, alias="TG_PROXY_URL")
+    llm_proxy_url: SecretStr | None = Field(default=None, alias="LLM_PROXY_URL")
     web_auth_user: SecretStr | None = Field(default=None, alias="WEB_AUTH_USER")
     web_auth_pass: SecretStr | None = Field(default=None, alias="WEB_AUTH_PASS")
     ntfy_url: SecretStr | None = Field(default=None, alias="NTFY_URL")

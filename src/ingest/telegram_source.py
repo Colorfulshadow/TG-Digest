@@ -10,6 +10,7 @@ from typing import Any
 from telethon import TelegramClient, utils
 from telethon.errors import FloodWaitError
 
+from src.config.proxy import proxy_for, telethon_proxy_tuple
 from src.config.settings import SecretSettings
 from src.core.logging import get_logger
 from src.core.models import DialogInfo, GroupConfig, RawMessage
@@ -122,7 +123,8 @@ class TelegramSource:
             )
 
         self.session_path.parent.mkdir(parents=True, exist_ok=True)
-        client = TelegramClient(str(self.session_path), int(api_id), api_hash)
+        proxy = telethon_proxy_tuple(proxy_for(self.secrets, "tg"))
+        client = TelegramClient(str(self.session_path), int(api_id), api_hash, proxy=proxy)
         await client.connect()
         try:
             if not await client.is_user_authorized():
