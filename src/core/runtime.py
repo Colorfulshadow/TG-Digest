@@ -28,6 +28,7 @@ def real_pipeline_ready(secrets: SecretSettings) -> bool:
 def config_with_overrides(config: AppConfig, repository: Repository) -> AppConfig:
     llm_overrides = repository.get_setting("llm")
     cost_overrides = repository.get_setting("cost")
+    media_overrides = repository.get_setting("media")
     schedule_overrides = repository.get_setting("schedule")
     deliver_overrides = repository.get_setting("deliver")
     llm = config.llm.model_copy(
@@ -47,6 +48,15 @@ def config_with_overrides(config: AppConfig, repository: Repository) -> AppConfi
             for key, value in {
                 "daily_budget_usd": cost_overrides.get("daily_budget_usd"),
                 "warn_ratio": cost_overrides.get("warn_ratio"),
+            }.items()
+            if value is not None
+        }
+    )
+    media = config.media.model_copy(
+        update={
+            key: value
+            for key, value in {
+                "vision_model": media_overrides.get("vision_model"),
             }.items()
             if value is not None
         }
@@ -71,7 +81,7 @@ def config_with_overrides(config: AppConfig, repository: Repository) -> AppConfi
         }
     )
     return config.model_copy(
-        update={"llm": llm, "cost": cost, "schedule": schedule, "deliver": deliver}
+        update={"llm": llm, "cost": cost, "media": media, "schedule": schedule, "deliver": deliver}
     )
 
 

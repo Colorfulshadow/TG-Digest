@@ -144,6 +144,7 @@ async def update_settings(
     request: Request,
     map_model: Annotated[str, Form()],
     reduce_model: Annotated[str, Form()],
+    vision_model: Annotated[str, Form()],
     max_concurrency: Annotated[int, Form()],
     daily_budget_usd: Annotated[float, Form()],
     warn_ratio: Annotated[float, Form()],
@@ -170,6 +171,7 @@ async def update_settings(
             "warn_ratio": warn_ratio,
         },
     )
+    repo.set_setting("media", {"vision_model": vision_model.strip()})
     repo.set_setting(
         "schedule",
         {
@@ -338,6 +340,7 @@ def _context(
             "map_model": runtime_config.llm.map_model,
             "reduce_model": runtime_config.llm.reduce_model,
             "max_concurrency": runtime_config.llm.max_concurrency,
+            "vision_model": runtime_config.media.vision_model,
         },
         "cost_settings": {
             "daily_budget_usd": daily_budget,

@@ -30,6 +30,7 @@ filtering:
 media:
   download_images: true
   media_dir: "data/media"
+  vision_model: "Qwen/Qwen3.6-35B-A3B"
   max_images_per_group: 12
   fetch_link_context: true
   max_links_per_group: 8

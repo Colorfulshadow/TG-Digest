@@ -118,7 +118,7 @@ class Summarizer:
         try:
             analysis, usage = await analyze_contact_sheet(
                 llm_client=self.llm_client,
-                model=self.app_config.llm.map_model,
+                model=self.app_config.media.vision_model,
                 sheet_path=sheet_path,
                 messages=messages,
             )

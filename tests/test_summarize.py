@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
+from PIL import Image
 
-from src.config.settings import AppConfig, LLMConfig, ReportConfig
+from src.config.settings import AppConfig, LLMConfig, MediaConfig, ReportConfig
 from src.core.models import Category, CleanMessage, GroupConfig, LLMResult, Usage
 from src.llm.prompts import PromptRegistry
 from src.summarize.summarizer import Summarizer
@@ -18,13 +20,18 @@ class FakeLLM:
         malformed_reduce: bool = False,
         mentions_reduce: bool = False,
     ) -> None:
-        self.calls: list[tuple[str, list[dict]]] = []
+        self.calls: list[dict[str, Any]] = []
         self.fail_map = fail_map
         self.malformed_reduce = malformed_reduce
         self.mentions_reduce = mentions_reduce
 
     async def complete(self, messages: list[dict], model: str, **opts) -> LLMResult:
-        self.calls.append((model, messages))
+        self.calls.append({"model": model, "stage": opts.get("stage"), "messages": messages})
+        if opts.get("stage") == "media":
+            return LLMResult(
+                text="图片显示一组骨骼样本, 需要按图片内容总结。",
+                usage=Usage(prompt_tokens=7, completion_tokens=5, cost_usd=0.005),
+            )
         if opts.get("stage") == "map":
             if self.fail_map:
                 raise RuntimeError("boom")
@@ -152,6 +159,40 @@ async def test_summarizer_map_reduce_with_fake_llm():
     assert report.title == "Daily"
     assert report.top_items[0].title == "Important"
     assert report.usage.cost_usd == 0.02
+
+
+@pytest.mark.asyncio
+async def test_summarizer_uses_vision_model_for_image_analysis(tmp_path):
+    image_path = tmp_path / "photo.jpg"
+    Image.new("RGB", (100, 80), "white").save(image_path)
+    config = AppConfig(
+        llm=LLMConfig(map_model="map-model", max_concurrency=2),
+        media=MediaConfig(
+            media_dir=str(tmp_path / "media"),
+            vision_model="Qwen/Qwen3.6-35B-A3B",
+        ),
+        report=ReportConfig(top_n=3),
+    )
+    llm = FakeLLM()
+    summarizer = Summarizer(PromptRegistry(), llm, config)
+    group = GroupConfig(id=1, tg_chat_id=-1001, title="Medical", category=Category.MEDICAL)
+    message = CleanMessage(
+        group_id=1,
+        tg_chat_id=-1001,
+        tg_msg_id=2,
+        sender="alice",
+        text="",
+        ts=datetime.now(UTC),
+        link="https://t.me/c/1/2",
+        meta={"media_kind": "image", "media_path": str(image_path)},
+    )
+
+    summaries = await summarizer.map([group], {1: [message]})
+
+    assert summaries[0].usage.cost_usd == 0.015
+    assert [call["stage"] for call in llm.calls] == ["media", "map"]
+    assert llm.calls[0]["model"] == "Qwen/Qwen3.6-35B-A3B"
+    assert llm.calls[1]["model"] == "map-model"
 
 
 @pytest.mark.asyncio

@@ -8,7 +8,7 @@ TG-Digest is a self-hosted Telegram morning digest service. It reads selected Te
 - SQLModel repositories for groups, messages, cursors, reports, runs, usage, and UI settings.
 - Noise, deduplication, and link metadata filters.
 - Media enrichment for Telegram image posts: downloaded images are combined into a contact sheet
-  and passed to the map model as best-effort vision context.
+  and passed to the configured vision model as best-effort image context.
 - Bounded external link context fetching for accessible non-Telegram URLs.
 - Prompt registry with base + category + optional group override templates.
 - Category prompts include news, medical, group chat, generic, and military/security.
@@ -147,11 +147,11 @@ self-related and get higher prompt priority. Self-related report items are rende
 section instead of being mixed into the must-read list.
 
 For image-heavy Telegram posts, TG-Digest downloads available images to `data/media`, builds a
-single contact sheet with message IDs, and sends that sheet to the map model as optional vision
-context. If the provider or model does not support image input, the run falls back to text, media
-metadata, and source links. Video posts are not transcoded; the report keeps the original Telegram
-message link so they can be opened in Telegram. Accessible non-Telegram links are fetched only for
-bounded title/description context.
+single contact sheet with message IDs, and sends that sheet to `media.vision_model` as optional
+vision context. The checked-in default is `Qwen/Qwen3.6-35B-A3B`. If the provider or model does not
+support image input, the run falls back to text, media metadata, and source links. Video posts are
+not transcoded; the report keeps the original Telegram message link so they can be opened in
+Telegram. Accessible non-Telegram links are fetched only for bounded title/description context.
 
 Report items include like/dislike controls. Feedback is stored locally and summarized into future
 LLM prompts as preference memory; urgent, safety, medical, deadline, or direct-to-user items are not
@@ -175,6 +175,8 @@ llm:
   litellm_provider: "openai"
   map_model: "provider/model"
   reduce_model: "provider/model"
+media:
+  vision_model: "Qwen/Qwen3.6-35B-A3B"
 ```
 
 The checked-in default model split is:

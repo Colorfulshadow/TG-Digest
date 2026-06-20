@@ -5,6 +5,7 @@ from pydantic import SecretStr
 
 from src.config.settings import AppConfig, DatabaseConfig, SecretSettings
 from src.core.models import Category, GroupConfig, Usage
+from src.core.runtime import config_with_overrides
 from src.store.db import create_db_engine, init_db
 from src.store.repositories import Repository
 from src.web.app import create_app
@@ -121,6 +122,32 @@ def test_group_list_is_capped_until_search(tmp_path):
     assert "8 / 12" in response.text
     assert search.status_code == 200
     assert "Group 11" in search.text
+
+
+def test_settings_update_persists_vision_model(tmp_path):
+    client, repo = client_with_repo(tmp_path)
+
+    response = client.post(
+        "/ui/settings",
+        data={
+            "map_model": "deepseek-ai/DeepSeek-V4-Flash",
+            "reduce_model": "deepseek-ai/DeepSeek-V4-Pro",
+            "vision_model": "Qwen/Qwen3.6-35B-A3B",
+            "max_concurrency": "4",
+            "daily_budget_usd": "1.0",
+            "warn_ratio": "0.8",
+            "schedule_cron": "30 7 * * *",
+            "time_window_hours": "24",
+            "timezone": "Asia/Shanghai",
+            "deliver_enabled": ["telegram"],
+        },
+    )
+
+    assert response.status_code == 200
+    assert repo.get_setting("media")["vision_model"] == "Qwen/Qwen3.6-35B-A3B"
+    assert config_with_overrides(client.app.state.config, repo).media.vision_model == (
+        "Qwen/Qwen3.6-35B-A3B"
+    )
 
 
 def test_run_now_creates_demo_report(tmp_path):

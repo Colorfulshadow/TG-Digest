@@ -90,6 +90,7 @@ class FilteringConfig(BaseModel):
 class MediaConfig(BaseModel):
     download_images: bool = True
     media_dir: str = "data/media"
+    vision_model: str = "Qwen/Qwen3.6-35B-A3B"
     max_images_per_group: int = 12
     fetch_link_context: bool = True
     max_links_per_group: int = 8
