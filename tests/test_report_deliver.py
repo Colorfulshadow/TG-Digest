@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from src.config.settings import SecretSettings
+from src.core.models import Category, DailyReport, ReportItem
+from src.deliver.telegram_deliverer import TelegramDeliverer
+from src.deliver.web_deliverer import WebDeliverer
+from src.report.html_renderer import HtmlReportRenderer
+from src.report.json_renderer import JsonReportRenderer
+from src.report.markdown_renderer import MarkdownReportRenderer
+
+
+def sample_report() -> DailyReport:
+    item = ReportItem(
+        title="Important",
+        summary="A useful update",
+        importance=1,
+        category=Category.NEWS,
+        links=["https://t.me/c/1/2"],
+    )
+    return DailyReport(
+        report_date=date(2026, 6, 20),
+        title="Daily",
+        top_items=[item],
+        sections={"news": [item]},
+    )
+
+
+def test_renderers_produce_expected_formats():
+    report = sample_report()
+
+    markdown = MarkdownReportRenderer().render(report)
+    html = HtmlReportRenderer().render(report)
+    json_text = JsonReportRenderer().render(report)
+
+    assert "# Daily" in markdown
+    assert "跳回原文" in html
+    assert '"title": "Daily"' in json_text
+
+
+@pytest.mark.asyncio
+async def test_web_deliverer_writes_report_files(tmp_path):
+    deliverer = WebDeliverer(output_dir=tmp_path)
+
+    await deliverer.deliver(sample_report())
+
+    assert len(list(tmp_path.glob("*.md"))) == 1
+    assert len(list(tmp_path.glob("*.html"))) == 1
+    assert len(list(tmp_path.glob("*.json"))) == 1
+
+
+class FakeBot:
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+
+    async def send_message(self, **kwargs):
+        self.sent.append(kwargs)
+
+
+@pytest.mark.asyncio
+async def test_telegram_deliverer_uses_injected_bot(monkeypatch):
+    monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TG_TARGET_CHAT_ID", "test-chat")
+    secrets = SecretSettings()
+    bot = FakeBot()
+    deliverer = TelegramDeliverer(secrets, bot=bot)
+
+    await deliverer.deliver(sample_report())
+
+    assert bot.sent
+    assert bot.sent[0]["chat_id"] == "test-chat"
+    assert "Daily" in bot.sent[0]["text"]

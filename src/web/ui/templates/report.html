@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ report.title }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = { darkMode: 'media' }
+    </script>
+  </head>
+  <body class="min-h-full bg-slate-50 text-slate-950 antialiased dark:bg-slate-950 dark:text-slate-100">
+    <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      <header class="mb-6 border-b border-slate-200 pb-5 dark:border-slate-800">
+        <p class="text-sm text-teal-700 dark:text-teal-300">{{ report.generated_at.strftime('%Y-%m-%d %H:%M') }}</p>
+        <h1 class="mt-2 text-3xl font-semibold tracking-normal sm:text-4xl">{{ report.title }}</h1>
+      </header>
+
+      <section class="mb-8">
+        <h2 class="mb-3 text-lg font-semibold">今日必读</h2>
+        <div class="grid gap-3">
+          {% for item in report.top_items %}
+            <article class="rounded-md border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="text-base font-semibold">{{ item.title }}</h3>
+                {% if item.mentions_me %}
+                  <span class="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-900 dark:bg-amber-300/20 dark:text-amber-100">@我</span>
+                {% endif %}
+              </div>
+              <p class="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300">{{ item.summary }}</p>
+              {% if item.links %}
+                <div class="mt-3 flex flex-wrap gap-2">
+                  {% for link in item.links %}
+                    <a class="text-sm font-medium text-teal-700 underline decoration-teal-300 underline-offset-4 dark:text-teal-300" href="{{ link }}" target="_blank" rel="noreferrer">跳回原文</a>
+                  {% endfor %}
+                </div>
+              {% endif %}
+            </article>
+          {% else %}
+            <div class="rounded-md border border-dashed border-slate-300 p-6 text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">暂无今日必读。</div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="space-y-4">
+        {% for category, items in report.sections.items() %}
+          <details class="rounded-md border border-slate-200 bg-white p-4 shadow-sm open:ring-1 open:ring-teal-200 dark:border-slate-800 dark:bg-slate-900 dark:open:ring-teal-900" open>
+            <summary class="cursor-pointer text-lg font-semibold">{{ category }}</summary>
+            <div class="mt-4 space-y-3">
+              {% for item in items %}
+                <article class="border-l-4 border-teal-500 pl-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-medium">{{ item.title }}</h3>
+                    {% if item.group_title %}
+                      <span class="text-xs text-slate-500 dark:text-slate-400">{{ item.group_title }}</span>
+                    {% endif %}
+                  </div>
+                  <p class="mt-1 text-sm leading-6 text-slate-700 dark:text-slate-300">{{ item.summary }}</p>
+                  {% if item.links %}
+                    <div class="mt-2 flex flex-wrap gap-2">
+                      {% for link in item.links %}
+                        <a class="text-sm text-teal-700 underline decoration-teal-300 underline-offset-4 dark:text-teal-300" href="{{ link }}" target="_blank" rel="noreferrer">原文</a>
+                      {% endfor %}
+                    </div>
+                  {% endif %}
+                </article>
+              {% else %}
+                <p class="text-sm text-slate-500 dark:text-slate-400">本分类暂无内容。</p>
+              {% endfor %}
+            </div>
+          </details>
+        {% endfor %}
+      </section>
+    </main>
+  </body>
+</html>
