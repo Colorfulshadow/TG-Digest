@@ -126,6 +126,11 @@ llm:
   reduce_model: "provider/model"
 ```
 
+The checked-in default model split is:
+
+- `deepseek-ai/DeepSeek-V4-Flash` for map summaries
+- `deepseek-ai/DeepSeek-V4-Pro` for final reduce reports
+
 ## Delivery
 
 Delivery channels are configured in `config/settings.yaml`:

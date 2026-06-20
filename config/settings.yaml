@@ -13,8 +13,8 @@ database:
   url: "sqlite:///data/db/tg_digest.sqlite3"
 
 llm:
-  map_model: "deepseek-ai/DeepSeek-V3.2"
-  reduce_model: "deepseek-ai/DeepSeek-V3.2"
+  map_model: "deepseek-ai/DeepSeek-V4-Flash"
+  reduce_model: "deepseek-ai/DeepSeek-V4-Pro"
   max_concurrency: 4
   request_timeout_s: 120
   enable_prompt_cache: true
