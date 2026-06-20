@@ -93,6 +93,20 @@ venv\Scripts\python.exe -m src.ingest.login
 
 Enter the Telegram verification code when prompted. If the account has 2FA, enter the 2FA password. The session is written under `data/session/`, which is ignored by Git.
 
+If interactive stdin is unreliable on Windows terminals, use the two-step flow:
+
+```powershell
+venv\Scripts\python.exe -m src.ingest.login --request-code
+```
+
+After Telegram sends the code:
+
+```powershell
+"123456" | venv\Scripts\python.exe -m src.ingest.login --complete
+```
+
+For accounts with 2FA, pipe the code and password on separate lines.
+
 ## LLM Setup
 
 Use any OpenAI-compatible provider supported by LiteLLM.
