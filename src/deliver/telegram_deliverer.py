@@ -4,12 +4,12 @@ from html import escape
 from typing import Any
 
 from anyio import Path as AsyncPath
-from telegram import Bot
+from telegram import Bot, InputMediaPhoto
 from telegram.request import HTTPXRequest
 
 from src.config.proxy import proxy_for
 from src.config.settings import SecretSettings
-from src.core.models import DailyReport, ReportItem
+from src.core.models import DailyReport, MediaAttachment, ReportItem
 
 SECTION_PERSONAL = "\u4e0e\u6211\u76f8\u5173"
 SECTION_TOP = "\u4eca\u65e5\u5fc5\u8bfb"
@@ -55,29 +55,59 @@ class TelegramDeliverer:
                 parse_mode="HTML",
                 disable_web_page_preview=True,
             )
-        for item, media in _report_media(report):
-            caption = _photo_caption(item)
-            if media.path and await AsyncPath(media.path).exists():
-                photo = await AsyncPath(media.path).read_bytes()
-                await bot.send_photo(
-                    chat_id=chat_id,
-                    photo=photo,
-                    caption=caption,
-                    parse_mode="HTML",
-                )
-            elif media.url:
-                await bot.send_photo(
-                    chat_id=chat_id,
-                    photo=media.url,
-                    caption=caption,
-                    parse_mode="HTML",
-                )
+        for item, media_group in _report_media_groups(report):
+            await _send_media_group(bot, chat_id, item, media_group)
 
     def _build_bot(self, token: str) -> Bot:
         proxy = proxy_for(self.secrets, "tg")
         if proxy is None:
             return Bot(token=token)
         return Bot(token=token, request=HTTPXRequest(proxy=proxy.httpx_url))
+
+
+async def _send_media_group(
+    bot: Any, chat_id: str, item: ReportItem, media_group: list[MediaAttachment]
+) -> None:
+    photos = []
+    for media in media_group:
+        photo = await _photo_input(media)
+        if photo is not None:
+            photos.append(photo)
+    if not photos:
+        return
+    if len(photos) == 1:
+        await bot.send_photo(
+            chat_id=chat_id,
+            photo=photos[0],
+            caption=_photo_caption(item),
+            parse_mode="HTML",
+        )
+        return
+    for index, chunk in enumerate(_chunks(photos, 10)):
+        caption = _photo_caption(item) if index == 0 else None
+        input_media = [
+            InputMediaPhoto(
+                media=photo,
+                caption=caption if item_index == 0 else None,
+                parse_mode="HTML" if caption and item_index == 0 else None,
+            )
+            for item_index, photo in enumerate(chunk)
+        ]
+        await bot.send_media_group(chat_id=chat_id, media=input_media)
+
+
+async def _photo_input(media: MediaAttachment) -> bytes | str | None:
+    if media.path:
+        path = AsyncPath(media.path)
+        if await path.exists():
+            return await path.read_bytes()
+    if media.url and str(media.url).startswith(("http://", "https://")):
+        return str(media.url)
+    return None
+
+
+def _chunks(items: list[Any], size: int) -> list[list[Any]]:
+    return [items[index : index + size] for index in range(0, len(items), size)]
 
 
 def _report_blocks(report: DailyReport, *, web_url: str | None) -> list[str]:
@@ -160,23 +190,30 @@ def _truncate_plain(value: str, limit: int) -> str:
     return f"{value[: max(0, limit - 3)].rstrip()}..."
 
 
-def _report_media(report: DailyReport) -> list[tuple[ReportItem, Any]]:
-    result = []
+def _report_media_groups(report: DailyReport) -> list[tuple[ReportItem, list[MediaAttachment]]]:
+    result: list[tuple[ReportItem, list[MediaAttachment]]] = []
     seen: set[tuple[str | None, str | None, int | None]] = set()
     for item in [
         *report.personal_items,
         *report.top_items,
         *(section_item for items in report.sections.values() for section_item in items),
     ]:
+        media_group = []
         for media in item.media:
             if media.kind != "image":
                 continue
-            key = (media.path, media.url, media.message_id)
+            key = _media_key(media)
             if key in seen:
                 continue
             seen.add(key)
-            result.append((item, media))
+            media_group.append(media)
+        if media_group:
+            result.append((item, media_group))
     return result
+
+
+def _media_key(media: MediaAttachment) -> tuple[str | None, str | None, int | None]:
+    return (media.path, media.url, media.message_id)
 
 
 def _photo_caption(item: ReportItem) -> str:

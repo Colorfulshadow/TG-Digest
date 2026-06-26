@@ -32,24 +32,27 @@ def sample_report() -> DailyReport:
     )
 
 
-def sample_media_report(tmp_path) -> DailyReport:
-    image_path = tmp_path / "image.jpg"
-    image_path.write_bytes(b"fake-image")
+def sample_media_report(tmp_path, *, image_count: int = 1) -> DailyReport:
+    media = []
+    for index in range(image_count):
+        image_path = tmp_path / f"image-{index}.jpg"
+        image_path.write_bytes(f"fake-image-{index}".encode())
+        media.append(
+            MediaAttachment(
+                kind="image",
+                path=str(image_path),
+                url=f"/media/image-{index}.jpg",
+                source_link="https://t.me/c/1/2",
+                message_id=2 + index,
+            )
+        )
     item = ReportItem(
         title="Image item",
         summary="A visual update",
         importance=1,
         category=Category.MEDICAL,
         links=["https://t.me/c/1/2"],
-        media=[
-            MediaAttachment(
-                kind="image",
-                path=str(image_path),
-                url="/media/image.jpg",
-                source_link="https://t.me/c/1/2",
-                message_id=2,
-            )
-        ],
+        media=media,
     )
     return DailyReport(
         report_date=date(2026, 6, 20),
@@ -80,8 +83,8 @@ def test_renderers_include_inline_images(tmp_path):
     html = HtmlReportRenderer().render(report)
     json_text = JsonReportRenderer().render(report)
 
-    assert "![Image item](/media/image.jpg)" in markdown
-    assert '<img src="/media/image.jpg"' in html
+    assert "![Image item](/media/image-0.jpg)" in markdown
+    assert '<img src="/media/image-0.jpg"' in html
     assert '"media"' in json_text
 
 
@@ -100,12 +103,16 @@ class FakeBot:
     def __init__(self) -> None:
         self.sent: list[dict] = []
         self.photos: list[dict] = []
+        self.media_groups: list[dict] = []
 
     async def send_message(self, **kwargs):
         self.sent.append(kwargs)
 
     async def send_photo(self, **kwargs):
         self.photos.append(kwargs)
+
+    async def send_media_group(self, **kwargs):
+        self.media_groups.append(kwargs)
 
 
 @pytest.mark.asyncio
@@ -166,9 +173,29 @@ async def test_telegram_deliverer_sends_report_images(monkeypatch, tmp_path):
 
     assert bot.sent
     assert len(bot.photos) == 1
+    assert bot.media_groups == []
     assert bot.photos[0]["chat_id"] == "test-chat"
     assert bot.photos[0]["caption"].startswith("<b>Image item</b>")
     assert bot.photos[0]["parse_mode"] == "HTML"
+
+
+@pytest.mark.asyncio
+async def test_telegram_deliverer_groups_item_images(monkeypatch, tmp_path):
+    monkeypatch.setenv("TG_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TG_TARGET_CHAT_ID", "test-chat")
+    secrets = SecretSettings()
+    bot = FakeBot()
+
+    await TelegramDeliverer(secrets, bot=bot).deliver(sample_media_report(tmp_path, image_count=3))
+
+    assert bot.photos == []
+    assert len(bot.media_groups) == 1
+    media = bot.media_groups[0]["media"]
+    assert len(media) == 3
+    assert media[0].caption.startswith("<b>Image item</b>")
+    assert media[0].parse_mode == "HTML"
+    assert media[1].caption is None
+    assert media[2].caption is None
 
 
 @pytest.mark.asyncio
